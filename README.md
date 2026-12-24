@@ -5,5 +5,6 @@ Video editing tools and experiments
 - [Notes from surveying a second ride](notes/second-ride-survey.md)
 - [Notes from the second highlight video](notes/second-highlight-video.md)
 - [Notes from the longer cut](notes/longer-cut.md)
+- [How the animated maps work](notes/how-the-maps-work.md)
 - [Tools used to make the videos](notes/tools.md)
 - [Plan and specs](https://github.com/cebartling/video-editing-2027/issues)
