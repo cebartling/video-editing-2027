@@ -57,7 +57,7 @@ The tool should ask for these at the right moment and remember the answers.
 
 ## What publishing taught us
 
-None of this is in the specs yet. Every problem was small, but each needed a person or a check to catch it.
+None of this was in the specs beforehand. Every problem was small, but each needed a person or a check to catch it.
 
 - **Ask for permission early.** We were still waiting for the other rider's answer when the video was finished, and it was public before we had recorded one. Ask at import, when it is clear who is in the footage.
 - **Keep the title and description apart.** The description file began with a draft title, which was pasted into YouTube along with the rest.
@@ -68,9 +68,9 @@ None of this is in the specs yet. Every problem was small, but each needed a per
 - **Check the live page.** Reading the public YouTube page confirmed the length, 4K, thumbnail and music credit. It also showed the extra title line and a default category.
 - **Post from the computer.** All the files are already there.
 
-## Proposed changes to the specs
+## Changes to the specs
 
-These are proposals. The issues have not been edited.
+The issues were updated with these changes on December 24, 2026.
 
 ### [#1 Plan](https://github.com/cebartling/video-editing-2027/issues/1)
 
@@ -100,7 +100,7 @@ These are proposals. The issues have not been edited.
 - **Cut:** add quick stills at chosen times. They caught nearly every label problem before a render.
 - **Versions:** let several versions share sources, each with its own shot list, beats and text. Mark one as the version to publish.
 - **Publish:** make this its own step after Finish. It gathers the video, cover, title, description, credits and settings for each site. The user posts, then the tool checks the public page where it can and records the link.
-- **Build order:** move map sequences (D) up, right after the shot list and render command (B).
+- **Build order:** move map sequences up, right after the shot list and render command. They are now step C, and the beat list is step D.
 - **App or review window:** this supports starting with a review window beside the agent. The user never wanted to edit by hand.
 - **Trips:** share a title pattern, map style and permissions across days.
 
