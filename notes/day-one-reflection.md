@@ -25,6 +25,16 @@ Against the success criteria in [#1](https://github.com/cebartling/video-editing
 - **Maps.** They began as a way to cover missing footage and became a main part of the video.
 - **Plain files between steps.** The longer cut reused the survey, the joined route and the full song. The approved version was never touched.
 
+## How it felt to the user
+
+Nothing felt slow or tedious. What they liked most was that much of the work moved forward on the agent's suggestions, including the story. They credited that to all the data files and media from the day.
+
+What this means for the tool:
+
+- **Suggest first, then ask.** Offer a complete outline, storyboard or cut to react to, not a blank page or a long list of settings.
+- **Collect everything at import.** The story came from combining ride files, photo times and places, drone clips and GoPro footage. No single source covered the day. Say what is missing and what it would add.
+- **Do not lose this when building an app.** More controls could make the process slower than it is now.
+
 ## Where a person was needed
 
 | Decision | Why the agent could not make it |
