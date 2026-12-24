@@ -4,4 +4,5 @@ Video editing tools and experiments
 - [Notes from the first highlight video](notes/first-highlight-video.md)
 - [Notes from surveying a second ride](notes/second-ride-survey.md)
 - [Notes from the second highlight video](notes/second-highlight-video.md)
+- [Tools used to make the videos](notes/tools.md)
 - [Plan and specs](https://github.com/cebartling/video-editing-2027/issues)
