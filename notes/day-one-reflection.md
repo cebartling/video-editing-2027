@@ -1,0 +1,93 @@
+# Looking back on Day 1
+
+A look back at the first day of the bikepacking trip, from raw footage to three published posts. The other notes explain how each part was made. This one covers how the work went, what publishing taught us, and what should change in the specs before we build anything.
+
+It covers one day of riding and one viewer.
+
+## What we made
+
+| Version | Length | Result |
+|---|---|---|
+| First cut | 2:23 | Preview approved without changes |
+| Longer cut | 3:00 | Preview approved without changes; published on YouTube |
+| Vertical cut | 1:21 | Published on Instagram, and suggested for Facebook |
+
+Against the success criteria in [#1](https://github.com/cebartling/video-editing-2027/issues/1):
+
+- **Shareable within two rounds of notes:** yes. One round of requests led from the first cut to the longer one.
+- **2–3 minutes, no broken cuts:** yes.
+- **Moment finding meets its targets:** still untested. The clips were chosen to fit a story, not by the method in #2.
+
+## What worked
+
+- **Looking at the whole day before choosing clips.** The timeline showed that the camera had missed the climb and the arrival, and that shaped everything after it.
+- **Approving cheap things first.** Outline, then storyboard, then 1080p preview, then 4K. Nothing was rendered in 4K before it was approved.
+- **Maps.** They began as a way to cover missing footage and became a main part of the video.
+- **Plain files between steps.** The longer cut reused the survey, the joined route and the full song. The approved version was never touched.
+
+## Where a person was needed
+
+| Decision | Why the agent could not make it |
+|---|---|
+| Vocals or instrumental, and which song | It cannot hear music |
+| Longer, with more names and callouts | Taste. The first cut was already approved |
+| The final title | The user's own title was better: it names the whole trip, so it works for every day |
+| Permission from the other rider | Only the user can ask |
+| Posting | The user's accounts, and the user's call |
+
+The tool should ask for these at the right moment and remember the answers.
+
+## What publishing taught us
+
+None of this is in the specs yet. Every problem was small, but each needed a person or a check to catch it.
+
+- **Ask for permission early.** We were still waiting for the other rider's answer when the video was finished, and it was public before we had recorded one. Ask at import, when it is clear who is in the footage.
+- **Keep the title and description apart.** The description file began with a draft title, which was pasted into YouTube along with the rest.
+- **Order matters.** The other posts need the YouTube link, so YouTube goes first.
+- **Each site needs its own text.** Links in Instagram captions cannot be clicked, so that caption points to the profile instead.
+- **Write every post from one set of facts.** Two posts described the same dinner differently.
+- **Make it obvious which file to upload.** The old and new 4K files sat side by side with similar names.
+- **Check the live page.** Reading the public YouTube page confirmed the length, 4K, thumbnail and music credit. It also showed the extra title line and a default category.
+- **Post from the computer.** All the files are already there.
+
+## Proposed changes to the specs
+
+These are proposals. The issues have not been edited.
+
+### [#1 Plan](https://github.com/cebartling/video-editing-2027/issues/1)
+
+- Add an outline step before clips are chosen.
+- Replace "nearest beat" with a beat list, with shot lengths in bars.
+- Allow a song to be shortened at matching beats.
+- Add a vertical version to the outputs.
+
+### [#2 Moments](https://github.com/cebartling/video-editing-2027/issues/2)
+
+- Change the rule that gaps in the ride file are stops. A gap is a stop only if position and height barely changed.
+- Label pushing the bike separately from riding.
+- Check how much of the day the camera covered before spreading clips evenly.
+- Keep the blind test. Two videos went well without it, but that does not show the method works.
+
+### [#3 Drone and photos](https://github.com/cebartling/video-editing-2027/issues/3)
+
+- Add Live Photos as short video clips.
+- Take vertical video off the out-of-scope list.
+- Let drone clips and photos appear as map callouts, as well as full screen.
+
+### [#4 Workflow](https://github.com/cebartling/video-editing-2027/issues/4)
+
+- **Import:** record who appears and whether they agreed to be published.
+- **Maps:** add callouts that play video, place labels with rules for hiding them, and one line that continues from map to map.
+- **Cut:** add quick stills at chosen times. They caught nearly every label problem before a render.
+- **Versions:** let several versions share sources, each with its own shot list, beats and text. Mark one as the version to publish.
+- **Publish:** make this its own step after Finish. It gathers the video, cover, title, description, credits and settings for each site. The user posts, then the tool checks the public page where it can and records the link.
+- **Trips:** share a title pattern, map style and permissions across days.
+
+The suggested build order still looks right: survey first, then shot list and render. Both were needed for every version we made.
+
+## Watch for on Day 2
+
+- **How long does it take?** We timed the renders but not the user's time, so we cannot say how much work the process saves.
+- **What carries over?** Anything reused from Day 1 without changes is a good candidate for the tool. Anything rewritten is not ready.
+- **Do the maps still feel fresh?** They filled over a third of this video.
+- **Can the blind test fit in?** Mark about 15 minutes of footage before seeing any suggestions.
