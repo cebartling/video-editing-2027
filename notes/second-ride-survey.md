@@ -1,6 +1,6 @@
 # Notes from surveying a second ride
 
-What changed when we looked at a second, very different day: a loaded bikepacking route on gravel roads, with two riders. This covers the survey only. No video has been made from it yet.
+What changed when we looked at a second, very different day: a loaded bikepacking route on gravel roads, with two riders. This covers the survey only; see the [notes from making the video](second-highlight-video.md) for the rest.
 
 | Source | Amount |
 |---|---|
