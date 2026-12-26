@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 import storyboard_prep as prep
+from test_rough_map import write_gpx
 
 
 def frames_in(video):
@@ -117,6 +118,41 @@ class PrepareTest(unittest.TestCase):
         with self.assertRaisesRegex(prep.PrepError, "music: gone.wav not found"):
             prep.prepare(self.plan_of_three(music="gone.wav"), self.out)
 
+    def map_clip(self, **settings):
+        return {"id": "m", "title": "The way", "kind": "map", "map": {"route": ["ride.gpx"]} | settings}
+
+    def test_draws_a_map_as_long_as_any_other_clip(self):
+        write_gpx(self.root / "ride.gpx", [(38, -108), (38.1, -108.1)])
+        plan = json.loads(self.plan_of_three().read_text())
+        plan["shots"][1]["clip"] = self.map_clip()
+        (self.root / "plan.json").write_text(json.dumps(plan))
+        prep.prepare(self.root / "plan.json", self.out)
+        clip = self.storyboard()["shots"][1]["clip"]
+
+        self.assertEqual(frames_in(self.out / clip["media"]), 24)
+        self.assertEqual(set(clip), {"id", "title", "kind", "media"})
+
+    def test_draws_a_map_again_when_its_settings_or_files_change(self):
+        def prepare(**settings):
+            return prep.prepare(self.plan(clip=self.map_clip(**settings), alternatives=[]), self.out)
+
+        write_gpx(self.root / "ride.gpx", [(38, -108), (38.1, -108.1)])
+        self.assertEqual([prepare(), prepare(), prepare(dot=[[0, 1], [1, 2]])], [1, 0, 1])
+        write_gpx(self.root / "ride.gpx", [(38, -108), (38.2, -108.1)])
+        self.assertEqual(prepare(), 1)
+
+    def test_stops_when_drawing_fails_midway(self):
+        def pictures():
+            yield b"0"
+            raise RuntimeError("no more")
+
+        with self.assertRaisesRegex(RuntimeError, "no more"):
+            prep.run_ffmpeg("map", ["ffmpeg", "-v", "error", "-f", "s8", "-i", "-", "-f", "null", "-"], pictures())
+
+    def test_names_the_shot_when_a_map_is_wrong(self):
+        with self.assertRaisesRegex(prep.PrepError, "climb.*m: ride.gpx not found"):
+            prep.prepare(self.plan(clip=self.map_clip()), self.out)
+
     def test_leaves_the_review_alone(self):
         self.out.mkdir()
         (self.out / "review.json").write_text("answers")
@@ -126,7 +162,7 @@ class PrepareTest(unittest.TestCase):
 
     def test_names_the_shot_when_a_source_is_too_short(self):
         clip = {"id": "a", "title": "", "kind": "gopro", "source": "ride.mp4", "start": 1.5}
-        with self.assertRaisesRegex(prep.PrepError, "climb.*a.*too short"):
+        with self.assertRaisesRegex(prep.PrepError, "climb.*a.*ride.mp4 from 1.5 s is too short"):
             prep.prepare(self.plan(clip=clip), self.out)
         self.assertFalse((self.out / "storyboard.json").exists())
 

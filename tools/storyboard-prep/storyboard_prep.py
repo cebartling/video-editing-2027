@@ -1,20 +1,29 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pillow"]
+# ///
 """Make the small video files that storyboard-viewer plays.
 
 usage: storyboard_prep.py PLAN OUT
 
 PLAN is a JSON shot list; source paths in it are relative to PLAN. Every choice for a shot
 becomes a video of the shot's exact length, photos included, plus a few extra frames at each
-end that meets another shot, for the dissolve. OUT gets storyboard.json and media/. Files whose
+end that meets another shot, for the dissolve. Rough maps are drawn from GPX files. OUT gets storyboard.json and media/. Files whose
 settings have not changed are kept. Sources are only read.
 """
 import hashlib
 import json
 import subprocess
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 
+import rough_map
+
 FRAME_RATE = "24000/1001"
+FRAMES_PER_SECOND = 24000 / 1001
 # Extra frames on each side of a cut, so a dissolve lasts twice this long.
 HANDLE = 6
 PHOTO_TYPES = {".jpg", ".jpeg", ".png"}
@@ -33,7 +42,7 @@ def prepare(plan_path, out):
     media = out / "media"
     media.mkdir(parents=True, exist_ok=True)
 
-    jobs, shots = [], []
+    jobs, shots = {}, []
     last = len(plan["shots"]) - 1
     for index, shot in enumerate(plan["shots"]):
         if shot["frames"] < 2 * HANDLE:
@@ -43,15 +52,12 @@ def prepare(plan_path, out):
 
         def entry(clip, shot=shot, before=before, frames=frames):
             label = f"shot {shot['id']}, clip {clip['id']}"
-            source = plan_path.parent / clip["source"]
-            if not source.is_file():
-                raise PrepError(f"{label}: {clip['source']} not found")
-            start = start_with_handle(clip.get("start", 0), before)
-            # A photo fills the screen. Everything else is shown whole, such as a framed upright photo.
-            shape = FILL if clip["kind"] == "photo" else FIT
-            target = media / f"{digest(source, start, frames, shape)}.mp4"
-            jobs.append((label, source, start, frames, shape, target))
-            return {"id": clip["id"], "title": clip["title"], "kind": clip["kind"], "media": f"media/{target.name}"}
+            if "map" in clip:
+                target, make = map_job(label, clip["map"], plan_path.parent, before, shot["frames"], frames)
+            else:
+                target, make = clip_job(label, clip, plan_path.parent, before, frames)
+            jobs[media / target] = make
+            return {"id": clip["id"], "title": clip["title"], "kind": clip["kind"], "media": f"media/{target}"}
 
         shots.append({key: shot[key] for key in ("id", "part", "why", "caption", "frames")} | {
             "clip": entry(shot["clip"]),
@@ -64,17 +70,38 @@ def prepare(plan_path, out):
         song_source = plan_path.parent / plan["music"]
         if not song_source.is_file():
             raise PrepError(f"music: {plan['music']} not found")
-        song = media / f"{digest(song_source)}.m4a"
+        song = media / f"{digest([song_source])}.m4a"
         storyboard["music"] = f"media/{song.name}"
 
-    missing = list({job[-1]: job for job in jobs if not job[-1].exists()}.values())
+    missing = [(target, make) for target, make in jobs.items() if not target.exists()]
     # Three at a time: more only fight over the drive and the video decoder.
     with ThreadPoolExecutor(3) as pool:
-        list(pool.map(lambda job: render(*job), missing))
+        list(pool.map(lambda job: job[1](job[0]), missing))
     if song and not song.exists():
         copy_music(song_source, song)
     (out / "storyboard.json").write_text(json.dumps(storyboard, indent=2) + "\n")
     return len(missing)
+
+
+def clip_job(label, clip, folder, before, frames):
+    """The file name for a clip or photo, and how to make it."""
+    source = folder / clip["source"]
+    if not source.is_file():
+        raise PrepError(f"{label}: {clip['source']} not found")
+    start = start_with_handle(clip.get("start", 0), before)
+    # A photo fills the screen. Everything else is shown whole, such as a framed upright photo.
+    shape = FILL if clip["kind"] == "photo" else FIT
+    return f"{digest([source], start, frames, shape)}.mp4", partial(render, label, source, start, frames, shape)
+
+
+def map_job(label, settings, folder, before, length, frames):
+    """The file name for a rough map, and how to make it."""
+    try:
+        sources = rough_map.files(settings, folder)
+    except rough_map.MapError as error:
+        raise PrepError(f"{label}: {error}") from error
+    name = digest([*sources, Path(rough_map.__file__)], settings, before, length, frames)
+    return f"{name}.mp4", partial(render_map, label, settings, folder, before, length, frames)
 
 
 def start_with_handle(start, frames):
@@ -82,9 +109,9 @@ def start_with_handle(start, frames):
     return max(0, start - frames * 1001 / 24000)
 
 
-def digest(source, *settings):
-    """A short name that changes when the source or its settings do."""
-    key = [str(source), source.stat().st_mtime_ns, *settings]
+def digest(sources, *settings):
+    """A short name that changes when a source or a setting does."""
+    key = [value for source in sources for value in (str(source), source.stat().st_mtime_ns)] + list(settings)
     return hashlib.sha256(json.dumps(key).encode()).hexdigest()[:12]
 
 
@@ -93,32 +120,58 @@ def render(label, source, start, frames, shape, target):
         read = ["-loop", "1", "-framerate", FRAME_RATE, "-i", str(source)]
     else:
         read = ["-hwaccel", "videotoolbox", "-ss", str(start), "-i", str(source)]
-    partial = target.with_suffix(".partial.mp4")
-    command = [
+    encode(label, read, f"setpts=PTS-STARTPTS,fps={FRAME_RATE},{shape}", frames, target, f"{source.name} from {start} s")
+
+
+def render_map(label, settings, folder, before, length, frames, target):
+    try:
+        drawing = rough_map.RoughMap(settings, folder, length / FRAMES_PER_SECOND)
+    except rough_map.MapError as error:
+        raise PrepError(f"{label}: {error}") from error
+    pictures = (drawing.frame((number - before) / FRAMES_PER_SECOND).tobytes() for number in range(frames))
+    read = ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{rough_map.WIDTH}x{rough_map.HEIGHT}",
+            "-r", FRAME_RATE, "-i", "-"]
+    encode(label, read, FIT, frames, target, "map", pictures)
+
+
+def encode(label, read, look, frames, target, name, pictures=()):
+    """Write a video of exactly this many frames, or nothing. Pictures are sent to ffmpeg's input."""
+    unfinished = target.with_suffix(".partial.mp4")
+    run_ffmpeg(label, [
         "ffmpeg", "-v", "error", "-y", *read, "-an", "-dn", "-map_metadata", "-1",
-        "-vf", f"setpts=PTS-STARTPTS,fps={FRAME_RATE},{shape},format=yuv420p", "-frames:v", str(frames),
+        "-vf", f"{look},format=yuv420p", "-frames:v", str(frames),
         "-c:v", "h264_videotoolbox", "-b:v", "4M", "-g", "24", "-bf", "0",
-        "-video_track_timescale", "24000", "-movflags", "+faststart", str(partial),
-    ]
-    run_ffmpeg(label, command)
-    made = count_frames(partial)
+        "-video_track_timescale", "24000", "-movflags", "+faststart", str(unfinished),
+    ], pictures)
+    made = count_frames(unfinished)
     if made != frames:
-        partial.unlink()
-        raise PrepError(f"{label}: {source.name} is too short ({made} of {frames} frames from {start} s)")
-    partial.rename(target)
+        unfinished.unlink()
+        raise PrepError(f"{label}: {name} is too short ({made} of {frames} frames)")
+    unfinished.rename(target)
 
 
 def copy_music(source, target):
-    partial = target.with_suffix(".partial.m4a")
+    unfinished = target.with_suffix(".partial.m4a")
     run_ffmpeg("music", ["ffmpeg", "-v", "error", "-y", "-i", str(source), "-map", "0:a:0", "-map_metadata", "-1",
-                         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(partial)])
-    partial.rename(target)
+                         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(unfinished)])
+    unfinished.rename(target)
 
 
-def run_ffmpeg(label, command):
-    result = subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL)
-    if result.returncode:
-        raise PrepError(f"{label}: ffmpeg failed: {result.stderr.strip()}")
+def run_ffmpeg(label, command, pictures=()):
+    # Errors go to a file: with a pipe, ffmpeg could stop to wait for us while we wait for it.
+    with tempfile.TemporaryFile("w+") as errors:
+        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors)
+        try:
+            with process.stdin:
+                for picture in pictures:
+                    process.stdin.write(picture)
+        except BrokenPipeError:
+            pass  # ffmpeg stopped early; its error is reported below
+        finally:
+            code = process.wait()
+        if code:
+            errors.seek(0)
+            raise PrepError(f"{label}: ffmpeg failed: {errors.read().strip()}")
 
 
 def count_frames(video):

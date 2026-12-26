@@ -40,10 +40,6 @@ Only `review.json`, in the storyboard folder, after every answer:
 
 `chosen` is missing when the planned clip is kept. A damaged `review.json` is reported and never overwritten.
 
-## Not built yet
-
-Rough maps. Maps play as ordinary clips for now, so they need to have been rendered already.
-
 ## Code
 
 | Target | Holds |

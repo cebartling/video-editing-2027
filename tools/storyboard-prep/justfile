@@ -2,6 +2,6 @@
 default:
     @just --list
 
-# Run the test suite (needs ffmpeg)
+# Run the test suite (needs ffmpeg and uv)
 test:
-    python3 -m unittest
+    uv run --no-project --with pillow python -m unittest
