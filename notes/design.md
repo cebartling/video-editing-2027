@@ -19,9 +19,9 @@ This describes a tool that does what the scripts for five trip videos did, witho
 | **Creator** | Describes the day, suggests music, approves each step, publishes |
 | **Agent** | Proposes the outline and shots, writes the settings files |
 | **Tool** (Python) | Measures, renders and checks. Makes no creative choices |
-| **Review app** (SwiftUI, later) | Shows the work and records the creator's answers |
+| **Viewer** (SwiftUI) | Shows the work and records the creator's answers |
 
-The four meet only through files in the ride's working folder. The review app never renders, and the tool never needs the app.
+The four meet only through files in the ride's working folder. The viewer never renders, and the tool never needs the viewer.
 
 ## The working folder
 
@@ -40,7 +40,7 @@ Map style (colors, fonts, line widths) lives outside the ride, in one shared fil
 
 ## The shot list
 
-The scripts already use a shot list like this, and it worked. Three things change.
+The scripts already use a shot list like this, and it worked. Four things change.
 
 ```json
 {
@@ -53,13 +53,15 @@ The scripts already use a shot list like this, and it worked. Three things chang
   "title": "The rider and the whole valley",
   "why": "First sight of the valley",
   "caption": "The valley",
-  "crop": null
+  "crop": null,
+  "alternatives": ["overlook-photo", "valley-ride"]
 }
 ```
 
 1. **Each shot has a lasting `id`.** Today, rendered files are numbered by position, so adding a shot near the start renumbers everything after it.
 2. **`why` says what the shot is for.** The review screens show it.
 3. **Fixes such as `crop` are settings.** Today, cropping a helmet visor out of a shot means editing the render script.
+4. **`alternatives` lists other choices,** so the viewer has something to offer. Each has its own entry with a source and start time.
 
 `kind` is `gopro`, `drone`, `phone`, `photo`, `card` or `map`. Length is in beats, or in seconds where the music has no steady beat. The tool works out exact frames from `music.json` and never stores them by hand.
 
@@ -84,7 +86,7 @@ A callout is a source, a caption, a mile, and times in and out. The 3D view of a
 | Command | Result |
 |---|---|
 | `survey` | Lists the media, measures clock offsets, joins the route, reports gaps |
-| `storyboard` | Makes the storyboard for review |
+| `storyboard` | Makes small, fast copies of every shot and alternative for the viewer |
 | `still` | Shows one moment of one shot, for checking labels |
 | `preview` | Renders the 1080p version |
 | `final` | Renders 4K, with nothing else running |
@@ -108,45 +110,81 @@ Three problems still need a person or an agent to look: captions that do not mat
 
 ## Reviewing the storyboard
 
-The old storyboard was a grid of small snapshots. A grid hides three things the creator needs: how long each shot lasts, how it moves, and why it is there.
+The old storyboard was a grid of small snapshots, and the creator could not follow how it flowed:
 
-**Proposed, before any app: a storyboard video.** Rough, low-resolution clips play in order, at their real length, with the music. Each shows its number, part of the story and purpose in large type. The creator can say "drop 14" or "stay longer on 20". This reuses the preview renderer and will show what the app needs.
+- **The order was unclear.** Numbers ran down the left column, then started again at the top of the right one, so shot 1 sat beside shot 13.
+- **One clip looked like three shots.** Each video clip was shown as three stills in a row.
+- **There was nothing to choose between.** It showed only the picked shots, so "I don't like this one" had no next step.
 
-**Proposed, in the app:** one large shot at a time, with a strip for moving around.
+The creator asked for an interactive viewer: say which images they like and which they do not, and have those answers lead to the right video and photos.
+
+**The viewer** has two ways to look at the same storyboard:
+
+- **Play** runs the whole storyboard like the finished video.
+- **Choose** stops on one shot, to judge it and see the alternatives.
+
+### Play
+
+The creator asked to see the storyboard animated, the way it will progress in the video. Play shows every shot at its planned length, with the dissolves, captions and music.
+
+- **Like or dislike while it plays.** One key marks the current shot and playback carries on. Pausing opens that shot in Choose.
+- **Changes show at once.** After swapping a shot, play again from just before it. Nothing has to be rendered, because the viewer plays the small copies one after another.
+- **Maps are rough.** A simple version draws the route and shows the callouts at the right times. Maps are the slowest thing to render, so the full look waits for the preview.
+- **Music is optional.** If no song is chosen yet, it plays silently at the planned lengths.
+
+This does not replace the 1080p preview, which still checks the real picture, maps, labels and sound.
+
+### Choose
+
+One large shot at a time, in the order of the video:
 
 ```text
 +--------------------------------------------------+
-|  3 of 8: The valley                 Shot 28 / 46 |
+|  Part 3 of 8: The valley            Shot 28 / 46 |
 |                                                  |
 |            [ the clip, playing, large ]          |
 |                                                  |
 |  The rider and the whole valley        5.7 sec   |
 |  Why: first sight of the valley                  |
-|  Caption: "The valley"                           |
 |                                                  |
-|  [ Keep ]  [ Drop ]  [ Longer ]  [ Shorter ]     |
-|  Note: ________________________________________  |
+|     [ Like ]     [ Don't like ]     [ Note ]     |
+|                                                  |
+|  Instead:  [ photo ]  [ clip ]  [ clip ]         |
 |--------------------------------------------------|
-|  Part 1 ===|Part 2 =====|Part 3 ==*=====|Part 4  |
+|  < previous   Part 1 | Part 2 | PART 3   next >  |
 +--------------------------------------------------+
 ```
 
-The strip is drawn to scale, so a long part looks long.
+- **One order only.** Shots move left to right, and nothing wraps into a second column.
+- **Clips play.** A photo is a photo, and a clip is one moving picture.
+- **Alternatives are on screen.** Each shot comes with a few others from about the same time and place. Choosing one replaces the shot.
+- **Keyboard first.** Like, don't like, next and previous are single keys, so a full storyboard takes a few minutes.
+
+### Feeding the answers back
+
+1. The creator plays the storyboard and marks shots, then goes through the ones they did not like. Each answer is saved to `review.json` straight away.
+2. The agent keeps what was liked, swaps in chosen alternatives, and looks for new clips or photos where nothing was right.
+3. The next round shows **only the shots that changed**, each played with its neighbors.
+4. When every shot is liked, the preview is rendered.
+
+"Don't like" can carry a reason, such as *dull*, *too similar*, *bad picture* or *wrong moment*. The reason decides what to look for next. A disliked shot is not offered again for that ride.
+
+Likes and dislikes from several rides could later guide the first suggestions. That is not part of the first version.
 
 ## Reviewing moments
 
-The same screen, with a different list. Each suggested moment plays as a short loop with its time, its place on the route and the reason it was suggested. The answers are keep, reject or adjust the start and end.
+The same screen, with a different list. Each suggested moment plays as a short loop with its time, its place on the route and the reason it was suggested. The answers are like, don't like, or adjust the start and end.
 
 - Moments from the same place are grouped, so the creator picks one instead of judging near-copies.
 - Suspected crashes come first and are never hidden.
 - How moments are suggested is still open in [#2](https://github.com/cebartling/video-editing-2027/issues/2). This screen works either way.
 
-## What the app writes
+## What the viewer writes
 
-The app never changes the shot list. It only adds answers to `review.json`, and the agent turns them into changes:
+The viewer never changes the shot list. It only adds answers to `review.json`, and the agent turns them into changes:
 
 ```json
-{ "step": "storyboard", "shot": "overlook", "answer": "longer", "note": "Let the view sink in" }
+{ "step": "storyboard", "shot": "overlook", "answer": "dislike", "reason": "too similar", "use": "overlook-photo" }
 ```
 
 This keeps a record of what was asked for and leaves one writer for each file.
@@ -155,26 +193,27 @@ This keeps a record of what was asked for and leaves one writer for each file.
 
 **Proposed.** Each step is useful without the next one.
 
-1. **Shot list and rendering.** Rebuild one finished day from settings files and compare it with the published version.
-2. **Storyboard video.** Use it on the complete trip video.
+1. **Viewer.** Start with the shots of one finished day, then use it for real on the complete trip video.
+2. **Shot list and rendering.** Rebuild one finished day from settings files and compare it with the published version.
 3. **Maps from settings.** Rebuild two different days with the same code.
 4. **Vertical version** from the same settings.
-5. **Review app,** once the storyboard video has shown what is still missing.
+5. **Reviewing moments** in the same viewer.
 
-Steps 1 and 3 have a clear test: the finished videos already exist, so the new version should match them.
+The viewer comes first because the storyboard was the one step that did not work. It needs only a shot list, small copies of the clips and rough maps, so it does not have to wait for the rest. Build Choose and Play together, but start Play with straight cuts, then add dissolves, music and maps.
+
+Steps 2 and 3 have a clear test: the finished videos already exist, so the new version should match them.
 
 ## Risks
 
 - **One trip, one creator.** Five videos share a place, two riders and a style. A different ride may need things this design lacks.
 - **Building too early.** The scripts work. If the next ride can be made by changing a few settings in them, a bigger tool may not be worth it.
-- **More controls, slower work.** The creator liked that the agent did most of it. The app should ask for answers, not hand over the work.
+- **More controls, slower work.** The creator liked that the agent did most of it. The viewer should ask for answers, not hand over the work.
 
 ## Questions for the creator
 
-1. What made the snapshots hard to read: size, number, or not knowing what each was for?
-2. How long is too long for a 4K render that runs unattended?
-3. Should review happen on the Mac only, or also on an iPad?
-4. Is the complete trip video the right first test?
+1. How long is too long for a 4K render that runs unattended?
+2. Should review happen on the Mac only, or also on an iPad?
+3. Is the complete trip video the right first real use?
 
 ## Changes this would make to the issues
 
@@ -183,4 +222,4 @@ Steps 1 and 3 have a clear test: the finished videos already exist, so the new v
 | [#1](https://github.com/cebartling/video-editing-2027/issues/1) | Python in place of a Swift library. The creator suggests songs; the tool still does not |
 | [#2](https://github.com/cebartling/video-editing-2027/issues/2) | Review moments as playing clips, not stills |
 | [#3](https://github.com/cebartling/video-editing-2027/issues/3) | None |
-| [#4](https://github.com/cebartling/video-editing-2027/issues/4) | Storyboard as a video first, then the review app. Point to this design for file formats |
+| [#4](https://github.com/cebartling/video-editing-2027/issues/4) | Storyboard in an interactive viewer, with alternatives. Point to this design for file formats |

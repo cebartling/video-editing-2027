@@ -24,7 +24,7 @@ Each day also has a 4K version, a vertical version, a thumbnail and text for eac
 
 ## What did not
 
-- **The storyboards were hard to read.** They were sheets of small snapshots. The creator found them difficult to understand, and approving the storyboard is one of the main checks. This is the strongest reason for a user interface.
+- **The storyboards were hard to read.** They were sheets of small snapshots in two columns. The creator could not follow how they flowed: the numbers ran down one column and then the other, and each clip appeared as three pictures. Approving the storyboard is one of the main checks. This is the strongest reason for a user interface.
 - **Music was led from the wrong side.** The agent made shortlists by measuring songs, but it cannot hear them. The best music choice came when the creator described the feeling they wanted for one section.
 - **The look drifted.** The active route changed color on one day without anyone asking for it. The creator caught it in the preview.
 - **A caption did not match its picture.** It said pavement over a photo of gravel. The creator caught that too.
