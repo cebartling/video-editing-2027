@@ -11,6 +11,7 @@ The plan lists the shots in order. Source paths are relative to the plan file:
 ```json
 {
   "title": "A ride",
+  "music": "../song.wav",
   "shots": [
     {
       "id": "overlook",
@@ -27,7 +28,9 @@ The plan lists the shots in order. Source paths are relative to the plan file:
 }
 ```
 
-- `frames` is the length at 23.976 frames a second. Every choice for a shot is made exactly that long, so swapping one never moves the rest.
+- `frames` is the length at 23.976 frames a second, at least 12. Every choice for a shot is made the same length, so swapping one never moves the rest.
+- Clips get 6 extra frames at each end that meets another shot, for a 12-frame dissolve centered on the cut. The source needs that much more footage. A clip that starts in the first 6 frames of its source plays slightly late.
+- `music` is optional. It starts with the first shot, and is cut off if it is longer than the video.
 - `kind` is `gopro`, `drone`, `phone`, `photo`, `card` or `map`. A `photo` fills the screen. A `card` shows the whole picture, for upright photos.
 - Photos must be JPEG or PNG.
 - Running it again makes only the clips whose settings changed. `review.json` is never touched.

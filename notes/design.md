@@ -195,7 +195,7 @@ This keeps a record of what was asked for and leaves one writer for each file.
 4. **Vertical version** from the same settings.
 5. **Reviewing moments** in the same viewer.
 
-The viewer comes first because the storyboard was the one step that did not work. It needs only a shot list, small copies of the clips and rough maps, so it does not have to wait for the rest. Build Choose and Play together, but start Play with straight cuts, then add dissolves, music and maps.
+The viewer comes first because the storyboard was the one step that did not work. It needs only a shot list, small copies of the clips and rough maps, so it does not have to wait for the rest. Build Choose and Play together, but start Play with straight cuts, then add dissolves, music and maps. Dissolves and music are done; rough maps are next.
 
 Steps 2 and 3 have a clear test: the finished videos already exist, so the new version should match them.
 

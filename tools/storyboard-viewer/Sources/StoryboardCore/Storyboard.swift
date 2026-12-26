@@ -63,6 +63,8 @@ public enum StoryboardError: Error, Equatable, LocalizedError {
     case duplicateShot(String)
     case duplicateClip(shot: String, clip: String)
     case emptyShot(String)
+    case tooShortToDissolve(String)
+    case negativeHandle
 
     public var errorDescription: String? {
         switch self {
@@ -70,6 +72,8 @@ public enum StoryboardError: Error, Equatable, LocalizedError {
         case let .duplicateShot(id): "Two shots have the id “\(id)”."
         case let .duplicateClip(shot, clip): "Shot “\(shot)” offers the clip “\(clip)” twice."
         case let .emptyShot(id): "Shot “\(id)” has no length."
+        case let .tooShortToDissolve(id): "Shot “\(id)” is too short for its dissolves."
+        case .negativeHandle: "The storyboard has a negative handle."
         }
     }
 }
@@ -80,13 +84,19 @@ public struct Storyboard: Equatable, Sendable {
     public let title: String
     /// Never empty.
     public let shots: [Shot]
+    /// Extra frames each clip has at every end that meets another shot. A dissolve lasts twice this long.
+    public let handle: Int
+    /// Path of the song relative to the storyboard folder.
+    public let music: String?
 
-    public init(title: String, shots: [Shot]) throws {
+    public init(title: String, shots: [Shot], handle: Int = 0, music: String? = nil) throws {
         guard !shots.isEmpty else { throw StoryboardError.noShots }
+        guard handle >= 0 else { throw StoryboardError.negativeHandle }
         var shotIDs = Set<String>()
         for shot in shots {
             guard shotIDs.insert(shot.id).inserted else { throw StoryboardError.duplicateShot(shot.id) }
             guard shot.frames > 0 else { throw StoryboardError.emptyShot(shot.id) }
+            guard shot.frames >= 2 * handle else { throw StoryboardError.tooShortToDissolve(shot.id) }
             var clipIDs = Set<String>()
             for clip in shot.choices where !clipIDs.insert(clip.id).inserted {
                 throw StoryboardError.duplicateClip(shot: shot.id, clip: clip.id)
@@ -94,11 +104,13 @@ public struct Storyboard: Equatable, Sendable {
         }
         self.title = title
         self.shots = shots
+        self.handle = handle
+        self.music = music
     }
 
     public init(json: Data) throws {
         let file = try JSONDecoder().decode(File.self, from: json)
-        try self.init(title: file.title, shots: file.shots)
+        try self.init(title: file.title, shots: file.shots, handle: file.handle ?? 0, music: file.music)
     }
 
     public init(folder: URL) throws {
@@ -120,5 +132,8 @@ public struct Storyboard: Equatable, Sendable {
     private struct File: Decodable {
         let title: String
         let shots: [Shot]
+        /// Missing in storyboards made before dissolves.
+        let handle: Int?
+        let music: String?
     }
 }

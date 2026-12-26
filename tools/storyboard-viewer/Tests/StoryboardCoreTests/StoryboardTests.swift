@@ -18,6 +18,37 @@ struct StoryboardTests {
         #expect(storyboard.shots[0].choices[1].kind == .photo)
     }
 
+    @Test func `reads the handle and the music`() throws {
+        let json = """
+        {"title": "A ride", "handle": 6, "music": "media/song.m4a", "shots": [{"id": "climb", "part": "", "why": "",
+          "caption": "", "frames": 48, "alternatives": [],
+          "clip": {"id": "a", "title": "", "kind": "gopro", "media": "media/a.mp4"}}]}
+        """
+        let storyboard = try Storyboard(json: Data(json.utf8))
+
+        #expect(storyboard.handle == 6)
+        #expect(storyboard.music == "media/song.m4a")
+    }
+
+    @Test func `an older storyboard has straight cuts and no music`() throws {
+        let storyboard = try Storyboard(title: "", shots: [shot("one")])
+
+        #expect(storyboard.handle == 0)
+        #expect(storyboard.music == nil)
+    }
+
+    @Test func `rejects a shot too short for its dissolves`() {
+        #expect(throws: StoryboardError.tooShortToDissolve("one")) {
+            try Storyboard(title: "", shots: [shot("one", frames: 11)], handle: 6)
+        }
+    }
+
+    @Test func `rejects a negative handle`() {
+        #expect(throws: StoryboardError.negativeHandle) {
+            try Storyboard(title: "", shots: [shot("one")], handle: -1)
+        }
+    }
+
     @Test func `rejects a storyboard with no shots`() {
         #expect(throws: StoryboardError.noShots) { try Storyboard(title: "", shots: []) }
     }

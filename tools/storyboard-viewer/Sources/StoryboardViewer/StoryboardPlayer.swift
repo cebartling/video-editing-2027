@@ -15,6 +15,7 @@ final class StoryboardPlayer {
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var isSeeking = false
     @ObservationIgnored private var loadedClips: [Clip] = []
+    @ObservationIgnored private var video: ComposedStoryboard?
 
     init(model: StoryboardModel, folder: URL) {
         self.model = model
@@ -40,7 +41,7 @@ final class StoryboardPlayer {
     // MARK: - Commands
 
     func togglePlaying() {
-        model.isPlaying.toggle()
+        setPlaying(!model.isPlaying)
         if model.isPlaying {
             seek(toFrame: model.timeline.leadInFrame(forShot: model.currentIndex))
         }
@@ -60,13 +61,13 @@ final class StoryboardPlayer {
     }
 
     func nextDisliked() {
-        model.isPlaying = false
+        setPlaying(false)
         model.nextDisliked()
         seekToCurrentShot()
     }
 
     func choose(number: Int) {
-        model.isPlaying = false
+        setPlaying(false)
         model.choose(number: number)
         Task { await reload() }
     }
@@ -80,15 +81,33 @@ final class StoryboardPlayer {
             StoryboardComposer.Piece(url: mediaURL(for: $0), frames: $1.frames)
         }
         do {
-            let video = try await StoryboardComposer.compose(pieces)
+            let video = try await StoryboardComposer.compose(
+                pieces, handle: model.storyboard.handle,
+                music: model.storyboard.music.map { folder.appending(path: $0) }
+            )
             // A newer choice may have been made while this one was loading.
             guard clips == loadedClips else { return }
-            avPlayer.replaceCurrentItem(with: AVPlayerItem(asset: video))
+            self.video = video
+            avPlayer.replaceCurrentItem(with: AVPlayerItem(asset: video.asset))
+            matchPlaying()
             error = nil
             seekToCurrentShot()
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    // MARK: - Playing or repeating
+
+    private func setPlaying(_ isPlaying: Bool) {
+        model.isPlaying = isPlaying
+        matchPlaying()
+    }
+
+    /// Dissolves and music belong to Play. A repeating shot is silent and shows nothing of its neighbors.
+    private func matchPlaying() {
+        avPlayer.isMuted = !model.isPlaying
+        avPlayer.currentItem?.videoComposition = model.isPlaying ? video?.dissolves : video?.cuts
     }
 
     // MARK: - Following the video
@@ -106,7 +125,7 @@ final class StoryboardPlayer {
         case .restart:
             seekToCurrentShot()
         case .finish:
-            model.isPlaying = false
+            setPlaying(false)
         }
     }
 

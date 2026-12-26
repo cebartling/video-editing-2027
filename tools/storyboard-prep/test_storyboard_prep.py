@@ -33,6 +33,16 @@ class PrepareTest(unittest.TestCase):
         path.write_text(json.dumps({"title": "A ride", "shots": [shot]}))
         return path
 
+    def plan_of_three(self, **changes):
+        """Three shots from ride.mp4, starting at 0, 0.5 and 1 seconds."""
+        shots = [{
+            "id": name, "part": "", "why": "", "caption": "", "frames": 12,
+            "clip": {"id": "a", "title": "", "kind": "gopro", "source": "ride.mp4", "start": start},
+        } for name, start in (("one", 0), ("two", 0.5), ("three", 1))]
+        path = self.root / "plan.json"
+        path.write_text(json.dumps({"title": "A ride", "shots": shots} | changes))
+        return path
+
     def storyboard(self):
         return json.loads((self.out / "storyboard.json").read_text())
 
@@ -71,6 +81,41 @@ class PrepareTest(unittest.TestCase):
 
         self.assertGreater(corner("photo"), 200)
         self.assertLess(corner("card"), 30)
+
+    def test_adds_frames_for_a_dissolve_wherever_a_shot_meets_another(self):
+        prep.prepare(self.plan_of_three(), self.out)
+        storyboard = self.storyboard()
+
+        self.assertEqual(storyboard["handle"], 6)
+        self.assertEqual([shot["frames"] for shot in storyboard["shots"]], [12, 12, 12])
+        self.assertEqual([frames_in(self.out / shot["clip"]["media"]) for shot in storyboard["shots"]], [18, 24, 18])
+
+    def test_the_added_frames_come_from_just_before_the_start(self):
+        self.assertAlmostEqual(prep.start_with_handle(10, 6), 10 - 6 * 1001 / 24000)
+        self.assertEqual(prep.start_with_handle(0.1, 6), 0)
+
+    def test_names_a_shot_too_short_for_its_dissolves(self):
+        with self.assertRaisesRegex(prep.PrepError, "climb.*at least 12 frames"):
+            prep.prepare(self.plan(frames=11), self.out)
+
+    def test_copies_the_music_into_the_folder_once(self):
+        make = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=d=1", str(self.root / "song.wav")]
+        subprocess.run(make, check=True)
+        prep.prepare(self.plan_of_three(music="song.wav"), self.out)
+        music = self.out / self.storyboard()["music"]
+        made = music.stat().st_mtime_ns
+
+        self.assertEqual(prep.prepare(self.plan_of_three(music="song.wav"), self.out), 0)
+        self.assertEqual(music.stat().st_mtime_ns, made)
+
+    def test_has_no_music_when_the_plan_has_none(self):
+        prep.prepare(self.plan(), self.out)
+
+        self.assertNotIn("music", self.storyboard())
+
+    def test_says_when_the_music_is_missing(self):
+        with self.assertRaisesRegex(prep.PrepError, "music: gone.wav not found"):
+            prep.prepare(self.plan_of_three(music="gone.wav"), self.out)
 
     def test_leaves_the_review_alone(self):
         self.out.mkdir()

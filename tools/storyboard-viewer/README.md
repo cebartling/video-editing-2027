@@ -17,7 +17,7 @@ The folder comes from [storyboard-prep](../storyboard-prep/README.md). You can a
 | L, D | Like or don't like. Press again to clear |
 | 1 to 9 | Use this clip or photo for the shot |
 
-When stopped, the current shot repeats, and its alternatives, reasons and note appear. Press Return to finish a note.
+Play has the dissolves, and the music if the storyboard has any. When stopped, the current shot repeats without either, and its alternatives, reasons and note appear. Press Return to finish a note.
 
 ## What it writes
 
@@ -42,7 +42,7 @@ Only `review.json`, in the storyboard folder, after every answer:
 
 ## Not built yet
 
-Dissolves, music and rough maps. Maps play as ordinary clips for now, so they need to have been rendered already.
+Rough maps. Maps play as ordinary clips for now, so they need to have been rendered already.
 
 ## Code
 
