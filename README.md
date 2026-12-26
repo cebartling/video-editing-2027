@@ -1,6 +1,17 @@
 # video-editing-2027
-Video editing tools and experiments
+Video editing tools and experiments. Each tool lives in its own folder under `tools/`.
 
+## Tools
+
+- [storyboard-prep](tools/storyboard-prep/README.md): makes small copies of the clips and photos in a storyboard
+- [storyboard-viewer](tools/storyboard-viewer/README.md): a Mac app to play a storyboard and say what you like
+
+Run `just` to list the commands, and `just check` to test everything.
+
+## Notes
+
+- [Design](notes/design.md) and [decisions](notes/decisions/README.md)
+- [Looking back on five days](notes/trip-reflection.md)
 - [Notes from the first highlight video](notes/first-highlight-video.md)
 - [Notes from surveying a second ride](notes/second-ride-survey.md)
 - [Notes from the second highlight video](notes/second-highlight-video.md)

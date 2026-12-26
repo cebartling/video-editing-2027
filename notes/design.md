@@ -1,6 +1,6 @@
 # Design: from ride folder to finished video
 
-**Status:** Draft, not yet approved. No code has been written.
+**Status:** Draft. The first step, the [storyboard viewer](../tools/storyboard-viewer/README.md), is being built. The rest is not approved yet.
 
 This describes a tool that does what the scripts for five trip videos did, without rewriting them for each ride. The reasons are in [the trip reflection](trip-reflection.md) and [decisions](decisions/README.md). Points marked **Proposed** are suggestions that nobody has agreed to yet.
 
@@ -181,11 +181,7 @@ The same screen, with a different list. Each suggested moment plays as a short l
 
 ## What the viewer writes
 
-The viewer never changes the shot list. It only adds answers to `review.json`, and the agent turns them into changes:
-
-```json
-{ "step": "storyboard", "shot": "overlook", "answer": "dislike", "reason": "too similar", "use": "overlook-photo" }
-```
+The viewer never changes the shot list. It only writes `review.json`, and the agent turns the answers into changes. For each shot it holds the clip to use, a note, and an opinion of every clip that was judged. The format is in the [viewer's README](../tools/storyboard-viewer/README.md#what-it-writes).
 
 This keeps a record of what was asked for and leaves one writer for each file.
 

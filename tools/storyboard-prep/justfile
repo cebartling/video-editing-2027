@@ -1,0 +1,7 @@
+# List available recipes
+default:
+    @just --list
+
+# Run the test suite (needs ffmpeg)
+test:
+    python3 -m unittest

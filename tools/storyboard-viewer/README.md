@@ -1,0 +1,56 @@
+# storyboard-viewer
+
+A Mac app for reviewing a storyboard before the video is made. It plays the shots in order, like the finished video, and records which ones you like.
+
+```sh
+just open /full/path/to/storyboard-folder
+```
+
+The folder comes from [storyboard-prep](../storyboard-prep/README.md). You can also open one with **File > Open Storyboard**. If the folder is on an external drive, macOS asks once for permission to read it. After rebuilding the app, it may ask again.
+
+## Keys
+
+| Key | Does |
+|---|---|
+| Space | Play everything from just before this shot, or stop |
+| Left, Right | Previous or next shot |
+| L, D | Like or don't like. Press again to clear |
+| 1 to 9 | Use this clip or photo for the shot |
+
+When stopped, the current shot repeats, and its alternatives, reasons and note appear. Press Return to finish a note.
+
+## What it writes
+
+Only `review.json`, in the storyboard folder, after every answer:
+
+```json
+{
+  "shots": {
+    "overlook": {
+      "chosen": "overlook-photo",
+      "note": "Hold it longer",
+      "opinions": {
+        "overlook-photo": { "verdict": "like" },
+        "planned": { "verdict": "dislike", "reason": "too similar" }
+      }
+    }
+  }
+}
+```
+
+`chosen` is missing when the planned clip is kept. A damaged `review.json` is reported and never overwritten.
+
+## Not built yet
+
+Dissolves, music and rough maps. Maps play as ordinary clips for now, so they need to have been rendered already.
+
+## Code
+
+| Target | Holds |
+|---|---|
+| `StoryboardCore` | The storyboard, the timeline and the review file |
+| `StoryboardPresentation` | What the window shows and what each action does |
+| `StoryboardPlayback` | Joins clips into one playable video, without rendering |
+| `StoryboardViewer` | The SwiftUI app |
+
+`just test` runs the tests, and `just lint` checks the style.
