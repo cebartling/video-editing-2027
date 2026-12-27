@@ -4,7 +4,7 @@ from datetime import datetime
 
 import numpy as np
 
-from ground import DescentError
+from ground import MapError
 
 SPACING = 6  # meters; closer points are the GPS wandering during a stop
 LIFT = 1.5  # meters the line is drawn above the ground
@@ -18,7 +18,7 @@ class Track:
 
     def __init__(self, x, y, times, ground, start, end):
         if not times[0] <= start < end <= times[-1]:
-            raise DescentError("the descent's times are outside the track")
+            raise MapError("the descent's times are outside the track")
         kept = [0]
         for index in range(1, len(x)):
             if np.hypot(x[index] - x[kept[-1]], y[index] - y[kept[-1]]) >= SPACING:
@@ -60,19 +60,27 @@ def smooth(values):
 
 def read_gpx(path):
     """Times in seconds, latitudes and longitudes of the track points."""
+    points = gpx_points(path)
+    times = [child.text for point in points for child in point if name(child) == "time"]
+    if len(times) != len(points):
+        raise MapError(f"{path} has no times for some points")
+    return np.array([datetime.fromisoformat(time).timestamp() for time in times]), *places(points)
+
+
+def gpx_points(path):
     try:
         elements = list(ElementTree.parse(path).iter())
     except (OSError, ElementTree.ParseError) as error:
-        raise DescentError(f"cannot read {path}: {error}") from error
+        raise MapError(f"cannot read {path}: {error}") from error
     points = [element for element in elements if name(element) == "trkpt"]
     if len(points) < 2:
-        raise DescentError(f"{path} has no track")
-    times = [child.text for point in points for child in point if name(child) == "time"]
-    if len(times) != len(points):
-        raise DescentError(f"{path} has no times for some points")
-    return (np.array([datetime.fromisoformat(time).timestamp() for time in times]),
-            np.array([float(point.get("lat")) for point in points]),
-            np.array([float(point.get("lon")) for point in points]))
+        raise MapError(f"{path} has no track")
+    return points
+
+
+def places(points):
+    """Latitudes and longitudes."""
+    return tuple(np.array([float(point.get(key)) for point in points]) for key in ("lat", "lon"))
 
 
 def name(element):

@@ -1,4 +1,4 @@
-mod descent 'tools/descent'
+mod maps 'tools/maps'
 mod prep 'tools/storyboard-prep'
 mod viewer 'tools/storyboard-viewer'
 
@@ -7,4 +7,4 @@ default:
     @just --list --list-submodules
 
 # Test and lint every tool
-check: descent::test prep::test viewer::test viewer::lint
+check: maps::test prep::test viewer::test viewer::lint

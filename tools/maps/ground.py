@@ -3,6 +3,7 @@
 Places are meters east and south of the northwest corner of the lidar.
 """
 import math
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
@@ -12,8 +13,8 @@ FADE = 120  # meters over which the lidar gives way to the background
 USGS = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation"
 
 
-class DescentError(Exception):
-    """A problem with the settings, the track or the ground."""
+class MapError(Exception):
+    """A problem with the settings, the route or the ground."""
 
 
 class Ground:
@@ -26,7 +27,7 @@ class Ground:
     @classmethod
     def load(cls, path):
         if not path.is_file():
-            raise DescentError(f"{path} not found; run fetch first")
+            raise MapError(f"{path} not found; run fetch first")
         with np.load(path) as saved:
             return cls(saved["near"], saved["far"], tuple(saved["corner"].tolist()))
 
@@ -114,27 +115,34 @@ def background_urls(bounds):
     return [f"{USGS}/13/TIFF/current/{name}/USGS_13_{name}.tif" for name in names]
 
 
-def read_heights(files, bounds, cell, crs):
+def read_heights(files, bounds, cell, crs, resampling="bilinear"):
     """Heights for an area, joined from every file that covers part of it. Only that part is read."""
+    west, south, east, north = bounds
+    shape = (round((north - south) / cell), round((east - west) / cell))
+    heights = np.full(shape, np.nan, "f4")
+    with ThreadPoolExecutor(4) as pool:
+        for part in pool.map(lambda name: read_part(name, (west, north), shape, cell, crs, resampling), files):
+            heights = np.where(np.isnan(heights), part, heights)
+    missing = np.isnan(heights).mean()
+    if missing:
+        raise MapError(f"{missing:.1%} of the area has no heights")
+    return heights
+
+
+def read_part(name, corner, shape, cell, crs, resampling):
+    """What one file has for the area. Heights it does not have are NaN."""
     import rasterio
     from rasterio.enums import Resampling
     from rasterio.transform import from_origin
     from rasterio.vrt import WarpedVRT
 
-    west, south, east, north = bounds
-    shape = (round((north - south) / cell), round((east - west) / cell))
-    heights = np.full(shape, np.nan, "f4")
-    for name in files:
-        try:
-            with rasterio.open(name) as file, WarpedVRT(
-                    file, crs=crs, transform=from_origin(west, north, cell, cell), height=shape[0], width=shape[1],
-                    resampling=Resampling.bilinear, nodata=-9999, dtype="float32") as part:
-                values = part.read(1)
-        except rasterio.errors.RasterioError as error:
-            raise DescentError(f"cannot read {name}: {error}") from error
-        values[values < -1000] = np.nan
-        heights = np.where(np.isnan(heights), values, heights)
-    missing = np.isnan(heights).mean()
-    if missing:
-        raise DescentError(f"{missing:.1%} of the area has no heights")
-    return heights
+    try:
+        # Without this, opening a file also looks for others beside it, which is slow over the web.
+        with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"), rasterio.open(name) as file, WarpedVRT(
+                file, crs=crs, transform=from_origin(*corner, cell, cell), height=shape[0], width=shape[1],
+                resampling=Resampling[resampling], nodata=-9999, dtype="float32") as part:
+            values = part.read(1)
+    except rasterio.errors.RasterioError as error:
+        raise MapError(f"cannot read {name}: {error}") from error
+    values[values < -1000] = np.nan
+    return values

@@ -58,7 +58,7 @@ These are short scripts, not libraries.
 - **Route joiner:** fills gaps in the ride recording from the planned route.
 - **Place finder:** where each clip and photo sits along the route.
 - **Beat tracker and song editor:** follows a drifting tempo, finds matching beats and joins them.
-- **Map renderer:** relief, labels, the moving dot, the elevation profile, and callouts that hold photos or video.
+- **Map renderer:** relief, labels, the moving dot, the elevation profile, and callouts that hold photos or video. It is in [tools/maps](../tools/maps/README.md).
 - **3D descent renderer:** a moving camera over a hillside, drawn from lidar heights. See [how it works](how-the-3d-descent-works.md).
 - **Clip renderer and assembler:** cut to exact frame counts, then join with dissolves and music.
 - **Helmet tracker:** follows the rider by color for vertical crops.

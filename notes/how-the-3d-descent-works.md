@@ -39,13 +39,14 @@ flowchart LR
 
 It is written in Python using NumPy and Pillow, with Rasterio for the elevation files. There is no 3D engine, and it runs on the CPU.
 
-The code is in [tools/descent](../tools/descent/README.md):
+The code is in [tools/maps](../tools/maps/README.md#the-3d-descent):
 
 | File | Job |
 |---|---|
 | `ground.py` | Downloads the heights, joins the two sets, and colors them |
 | `track.py` | Cleans the track and runs the clock |
 | `descent.py` | The camera, the drawing, both layouts and the commands |
+| `drawing.py`, `output.py` | Lines, dots, words and saving video, shared with the flat maps |
 
 The place, times, title and colors are in a settings file kept with the ride, not in the repository.
 
@@ -137,13 +138,12 @@ Both versions share the drawing code. Each has its own layout: frame size, timin
 - **The track always shows, even behind a ridge.** The drawing code knows each pixel's distance but does not use it to hide the line. That was fine for this open hillside. Another place may need it.
 - **It is a bare hillside.** The lidar heights have trees and buildings removed, and the colors are chosen, not photographed.
 - **Overhangs cannot be drawn.** Each spot on the ground has one height.
-- **It is separate from the flat maps.** They are drawn by scripts that are not in this repository yet.
 
 ## Making one for another place
 
 1. Check that the USGS has 1 m lidar there. Coverage is not complete.
 2. **Ask before downloading.** The request shows the general area. This one is much tighter than the flat maps' frames. Never send the track.
-3. Write the [settings file](../tools/descent/README.md#settings): the track, the start and end times, and the lidar project.
+3. Write the [settings file](../tools/maps/README.md#descent-settings): the track, the start and end times, and the lidar project.
 4. Run `fetch`, then draw stills of the start, middle and end. Adjust the distance, angle and turn.
 5. Choose colors that suit the ground.
 6. Run `check`, then make a silent 1080p version for approval.

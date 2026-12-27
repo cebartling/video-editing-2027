@@ -1,0 +1,7 @@
+# List available recipes
+default:
+    @just --list
+
+# Run the test suite (needs ffmpeg and uv)
+test:
+    uv run --no-project --with numpy --with pillow --with rasterio --with fitdecode python -m unittest

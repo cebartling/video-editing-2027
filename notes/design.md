@@ -75,9 +75,11 @@ Maps were the most rewritten part of the widescreen video. Three types covered n
 | **Follow** | Follows the rider along part of the route | Miles, zoom, callouts, labels |
 | **Whole trip** | Draws every day as one line, with a picture for each | Pictures and their positions |
 
-A callout is a source, a caption, a mile, and times in and out. The [3D view of a steep descent](how-the-3d-descent-works.md) was made for one place. It is now [a tool](../tools/descent/README.md) with its own settings file, but it has not been tried on a second place.
+A callout is a source, a caption, a mile, and times in and out. The [3D view of a steep descent](how-the-3d-descent-works.md) was made for one place. It is now [a tool](../tools/maps/README.md#the-3d-descent) with its own settings file, but it has not been tried on a second place.
 
-**The vertical version** uses the same map settings with a second layout: its own view, label and callout positions. It has its own shorter shot list. This was the most rewritten script of all, so it will show whether the split between settings and drawing works.
+These three types are built, in [tools/maps](../tools/maps/README.md). The settings file there differs a little from the `maps.json` sketched above: it also holds the ride's routes and place names.
+
+**The vertical version** is not built. It uses the same map settings with a second layout: its own view, label and callout positions. It has its own shorter shot list. This was the most rewritten script of all, so it will show whether the split between settings and drawing works.
 
 ## Commands
 
@@ -191,7 +193,7 @@ This keeps a record of what was asked for and leaves one writer for each file.
 
 1. **Viewer.** Start with the shots of one finished day, then use it for real on the complete trip video.
 2. **Shot list and rendering.** Rebuild one finished day from settings files and compare it with the published version.
-3. **Maps from settings.** Rebuild two different days with the same code.
+3. **Maps from settings.** Rebuild two different days with the same code. Done for the widescreen maps of Days 4 and 5.
 4. **Vertical version** from the same settings.
 5. **Reviewing moments** in the same viewer.
 

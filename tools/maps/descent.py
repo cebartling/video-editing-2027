@@ -15,44 +15,28 @@ and stills go into stills/ beside it.
 import argparse
 import dataclasses
 import json
-import os
-import subprocess
 import sys
 from datetime import datetime, timedelta
 from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image
 
+import drawing
 import ground
-from ground import FAR_CELL, DescentError, Ground, blur, sample, shade
+import output
+from drawing import GOLD, HEADING, INK, LABEL, ORANGE, WHITE, YELLOW, clamp, ease
+from ground import FAR_CELL, MapError, Ground, blur, sample, shade
+from output import FRAMES_PER_SECOND
 from track import Track, read_gpx
 
-FRAMES_PER_SECOND = 24000 / 1001
-JOBS = 10
 FOCAL = 1750  # for a picture of the layout's own size
 SANDSTONE = ((168, 142, 108), (158, 96, 66))
 FARTHEST = 19000  # meters
 MARGIN = timedelta(minutes=5)  # track shown before and after the descent
 
-ORANGE = (255, 98, 28)
-WHITE = (255, 255, 255)
-YELLOW = (255, 226, 120)
-GOLD = (255, 214, 64)
-INK = (20, 24, 28)
-FONTS = "/System/Library/Fonts/Supplemental/"
-HEADING, LABEL = "DIN Condensed Bold.ttf", "DIN Alternate Bold.ttf"
 CREDIT = "Elevation: U.S. Geological Survey"
-
-
-def ease(value):
-    value = clamp(value)
-    return value * value * (3 - 2 * value)
-
-
-def clamp(value):
-    return min(max(value, 0), 1)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -114,11 +98,11 @@ class Settings:
             self.track = self.path.parent / values["track"]
             self.start, self.end = (read_time(values[key]) for key in ("start", "end"))
         except OSError as error:
-            raise DescentError(f"cannot read {path}: {error.strerror}") from error
+            raise MapError(f"cannot read {path}: {error.strerror}") from error
         except json.JSONDecodeError as error:
-            raise DescentError(f"{path} is not JSON: {error}") from error
+            raise MapError(f"{path} is not JSON: {error}") from error
         except KeyError as error:
-            raise DescentError(f"{path} has no {error} setting") from error
+            raise MapError(f"{path} has no {error} setting") from error
         self.show = ([read_time(value) for value in values["show"]] if "show" in values
                      else [self.start - MARGIN, self.end + MARGIN])
         self.colors = values.get("colors", SANDSTONE)
@@ -129,7 +113,7 @@ class Settings:
         changes = self.camera.get(name, {})
         unknown = changes.keys() - {field.name for field in dataclasses.fields(Layout)}
         if unknown:
-            raise DescentError(f"unknown camera settings: {', '.join(sorted(unknown))}")
+            raise MapError(f"unknown camera settings: {', '.join(sorted(unknown))}")
         return dataclasses.replace(LAYOUTS[name], **changes)
 
     def read_track(self):
@@ -139,7 +123,7 @@ class Settings:
         times, lats, lons = read_gpx(self.track)
         shown = (times >= self.show[0].timestamp()) & (times <= self.show[1].timestamp())
         if shown.sum() < 2:
-            raise DescentError("the descent's times are outside the track")
+            raise MapError("the descent's times are outside the track")
         x, y = transform("EPSG:4326", f"EPSG:{26900 + self.zone}", lons[shown].tolist(), lats[shown].tolist())
         return times[shown], np.array(x), np.array(y)
 
@@ -148,9 +132,9 @@ def read_time(text):
     try:
         time = datetime.fromisoformat(text)
     except ValueError as error:
-        raise DescentError(f"{text} is not a time") from error
+        raise MapError(f"{text} is not a time") from error
     if time.tzinfo is None:
-        raise DescentError(f"{text} needs a time zone, like {text}-06:00")
+        raise MapError(f"{text} needs a time zone, like {text}-06:00")
     return time
 
 
@@ -286,22 +270,21 @@ class Descent:
             return camera.project(*(np.array([value]) for value in track.place(distance)))[0][0]
 
         faint, edge, orange = layout.lines
-        layer = self._layer()
-        self._stroke(layer, line(track.distances[0], track.distances[-1]), WHITE, faint)
+        layer = drawing.layer(self.size)
+        drawing.stroke(layer, line(track.distances[0], track.distances[-1]), WHITE, faint, self.scale)
         layer = layer.reduce(2)
         layer.putalpha(layer.getchannel("A").point(lambda value: int(value * .5)))
         image.alpha_composite(layer)
 
-        layer = self._layer()
+        layer = drawing.layer(self.size)
         if reached > track.top + 3:
             points = line(track.top, reached)
-            self._stroke(layer, points, WHITE, edge)
-            self._stroke(layer, points, ORANGE, orange)
+            drawing.stroke(layer, points, WHITE, edge, self.scale)
+            drawing.stroke(layer, points, ORANGE, orange, self.scale)
         top, bottom = spot(track.top), spot(track.bottom)
         for point, radius, color, ring in zip((top, bottom, spot(reached)), layout.dots, (WHITE, GOLD, ORANGE),
                                               (INK, INK, WHITE)):
-            self._disc(layer, point, radius * 1.32, ring)
-            self._disc(layer, point, radius, color)
+            drawing.dot(layer, point, radius, color, self.scale, ring)
         image.alpha_composite(layer.reduce(2))
 
         self._darken(image, shown)
@@ -314,7 +297,7 @@ class Descent:
                 x, y = point / self.scale
                 inside = clamp((y - 130) / 40) * clamp((900 - y) / 30) * clamp((1800 - x) / 60)
                 words.append((name, LABEL, (x + 24, y, 26, "lm"), color, shown * inside))
-        self._write(image, words)
+        drawing.write(image, words, self.scale)
         return image.convert("RGB")
 
     def movement(self):
@@ -326,41 +309,11 @@ class Descent:
         return {"camera_jerk": float(np.abs(np.diff(camera)).max()), "dot_most": float(dot.max()),
                 "dot_usual": float(np.median(dot[running])), "frozen": int((dot[running] < .01).sum())}
 
-    def _layer(self):
-        """Lines and dots are drawn at twice the size, then reduced."""
-        return Image.new("RGBA", (self.size[0] * 2, self.size[1] * 2))
-
-    def _stroke(self, layer, points, color, width):
-        width = round(width * 2 * self.scale)
-        points = [tuple(point) for point in points * 2]
-        draw = ImageDraw.Draw(layer)
-        draw.line(points, fill=color, width=width, joint="curve")
-        for x, y in (points[0], points[-1]):
-            draw.ellipse([x - width / 2, y - width / 2, x + width / 2, y + width / 2], fill=color)
-
-    def _disc(self, layer, point, radius, color):
-        (x, y), radius = point * 2, radius * 2 * self.scale
-        ImageDraw.Draw(layer).ellipse([x - radius, y - radius, x + radius, y + radius], fill=color)
-
     def _darken(self, image, shown):
         height = image.height
         mask = Image.new("L", (1, height))
         mask.putdata([int(self.darkness(y / height) * shown) for y in range(height)])
         image.paste(Image.new("RGBA", image.size, (12, 17, 18, 255)), (0, 0), mask.resize(image.size))
-
-    def _write(self, image, words):
-        shadow, front = (Image.new("RGBA", image.size) for _ in range(2))
-        for text, face, (x, y, size, anchor), color, shown in words:
-            if shown <= 0:
-                continue
-            font = ImageFont.truetype(FONTS + face, int(size * self.scale))
-            for layer, shift, fill in ((shadow, (2, 3), (0, 0, 0, int(235 * shown))),
-                                       (front, (0, 0), (*color, int(255 * shown)))):
-                ImageDraw.Draw(layer).text(((x + shift[0]) * self.scale, (y + shift[1]) * self.scale), text, font=font,
-                                           fill=fill, anchor=anchor)
-        image.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(4 * self.scale)))
-        image.alpha_composite(front)
-
 
 def moves(places):
     return np.linalg.norm(np.diff(places, axis=0), axis=1)
@@ -388,41 +341,8 @@ def start_worker(*settings):
     worker = Descent(*settings)
 
 
-def draw_still(job):
-    seconds, path = job
-    worker.frame(seconds).save(path, quality=88)
-    return path
-
-
-def draw_raw(index):
-    return worker.frame(index / FRAMES_PER_SECOND).tobytes()
-
-
-def save_stills(pool, times, folder, layout):
-    folder.mkdir(exist_ok=True)
-    for path in pool.imap(draw_still, [(time, folder / f"{layout}-{time:05.2f}.jpg") for time in times]):
-        print(path)
-
-
-def save_video(pool, view, out):
-    width, height = view.size
-    if width % 2 or height % 2:
-        raise DescentError(f"a video cannot be {width}x{height}; both must be even")
-    frames = round(view.layout.seconds * FRAMES_PER_SECOND)
-    encoder = subprocess.Popen(
-        ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{width}x{height}",
-         "-r", "24000/1001", "-i", "-", "-vf", "scale=out_color_matrix=bt709", "-c:v", "hevc_videotoolbox",
-         "-b:v", str(int(25_000_000 * view.scale ** 2)), "-tag:v", "hvc1", "-pix_fmt", "yuv420p", "-colorspace", "bt709",
-         "-color_primaries", "bt709", "-color_trc", "bt709", str(out)], stdin=subprocess.PIPE)
-    try:
-        for raw in pool.imap(draw_raw, range(frames), 4):
-            encoder.stdin.write(raw)
-        encoder.stdin.close()
-    except BrokenPipeError:
-        pass  # ffmpeg stopped early; its exit code says so below
-    if encoder.wait():
-        raise DescentError(f"ffmpeg could not write {out}")
-    print(f"{out}: {frames} frames")
+def draw(seconds):
+    return worker.frame(seconds)
 
 
 def main(arguments=None):
@@ -449,14 +369,12 @@ def main(arguments=None):
             print("{dot_usual:.1f} m a frame for the dot, {dot_most:.1f} at most, still for {frozen} frames; "
                   "camera jerk {camera_jerk:.2f}".format(**view.movement()))
             return 0
-        jobs = min(JOBS, os.cpu_count())
-        with Pool(jobs, start_worker, (options.settings, options.layout, options.width)) as pool:
+        with Pool(output.JOBS, start_worker, (options.settings, options.layout, options.width)) as pool:
             if options.command == "still":
-                times = [float(time) for time in options.times.split(",")]
-                save_stills(pool, times, options.settings.parent / "stills", options.layout)
+                output.save_stills(pool, draw, options.times, options.settings.parent / "stills", options.layout)
             else:
-                save_video(pool, view, options.out)
-    except DescentError as error:
+                output.save_video(pool, draw, view.layout.seconds, view.size, view.scale, options.out)
+    except MapError as error:
         print(f"descent: {error}", file=sys.stderr)
         return 1
     return 0

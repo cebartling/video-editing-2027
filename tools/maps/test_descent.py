@@ -10,9 +10,10 @@ import numpy as np
 from rasterio.warp import transform
 
 import descent
+import drawing
 import ground
 from descent import Descent
-from ground import FAR_CELL, FAR_REACH, DescentError, Ground
+from ground import FAR_CELL, FAR_REACH, MapError, Ground
 from test_track import write_gpx
 
 CORNER = (500000, 4400000)  # nowhere in particular, in UTM zone 12
@@ -86,18 +87,18 @@ class DescentTest(unittest.TestCase):
         self.assertEqual(round(closer.camera(0).distance), 2050)
 
     def test_an_unknown_camera_setting_is_refused(self):
-        with self.assertRaisesRegex(DescentError, "clsoe"):
+        with self.assertRaisesRegex(MapError, "clsoe"):
             Descent(self.write("typo.json", camera={"wide": {"clsoe": 400}}), width=480)
 
     def test_a_missing_setting_is_named(self):
         path = self.root / "short.json"
         path.write_text(json.dumps({key: value for key, value in SETTINGS.items() if key != "end"}))
 
-        with self.assertRaisesRegex(DescentError, "end"):
+        with self.assertRaisesRegex(MapError, "end"):
             Descent(path, width=480)
 
     def test_times_need_a_time_zone(self):
-        with self.assertRaisesRegex(DescentError, "time zone"):
+        with self.assertRaisesRegex(MapError, "time zone"):
             Descent(self.write("zone.json", start="2026-01-02T12:05:00"), width=480)
 
     def test_the_ground_hides_what_is_behind_it(self):
@@ -120,7 +121,7 @@ class DescentTest(unittest.TestCase):
         self.assertAlmostEqual(distance[0], 720, places=0)
 
     def test_the_orange_track_grows(self):
-        early, late = (count(self.wide.frame(t), descent.ORANGE) for t in (6, 17))
+        early, late = (count(self.wide.frame(t), drawing.ORANGE) for t in (6, 17))
 
         self.assertGreater(late, early)
 

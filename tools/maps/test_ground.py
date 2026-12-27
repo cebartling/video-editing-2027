@@ -7,7 +7,7 @@ import rasterio
 from rasterio.transform import from_origin
 
 import ground
-from ground import FAR_CELL, DescentError, Ground
+from ground import FAR_CELL, MapError, Ground
 
 
 def flat(height, size=1000):
@@ -54,7 +54,7 @@ class GroundTest(unittest.TestCase):
         self.assertEqual((float(land.height(500.0, 500.0)), land.corner), (100, (10, 20)))
 
     def test_says_when_the_ground_was_not_downloaded(self):
-        with self.assertRaisesRegex(DescentError, "fetch"):
+        with self.assertRaisesRegex(MapError, "fetch"):
             Ground.load(Path("nowhere/ground.npz"))
 
 
@@ -95,11 +95,11 @@ class ReadHeightsTest(unittest.TestCase):
         self.assertEqual((heights[50, 10], heights[50, 90]), (10, 20))
 
     def test_refuses_an_area_with_missing_heights(self):
-        with self.assertRaisesRegex(DescentError, "no heights"):
+        with self.assertRaisesRegex(MapError, "no heights"):
             ground.read_heights([self.tile("a.tif", 500000, 10)], (500050, 4000000, 500150, 4000100), 1, "EPSG:26912")
 
     def test_names_the_file_it_could_not_read(self):
-        with self.assertRaisesRegex(DescentError, "gone.tif"):
+        with self.assertRaisesRegex(MapError, "gone.tif"):
             ground.read_heights([str(self.root / "gone.tif")], (0, 0, 10, 10), 1, "EPSG:26912")
 
 

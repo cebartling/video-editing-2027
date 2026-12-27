@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ground import DescentError
+from ground import MapError
 from track import Track, read_gpx
 
 START = datetime.fromisoformat("2026-01-02T12:00:00-07:00")
@@ -34,13 +34,13 @@ class ReadGpxTest(unittest.TestCase):
     def test_needs_times(self):
         self.path.write_text('<gpx><trk><trkseg><trkpt lat="1" lon="2"/><trkpt lat="1" lon="2"/></trkseg></trk></gpx>')
 
-        with self.assertRaisesRegex(DescentError, "no times"):
+        with self.assertRaisesRegex(MapError, "no times"):
             read_gpx(self.path)
 
     def test_explains_a_file_that_is_not_gpx(self):
         self.path.write_text("not xml")
 
-        with self.assertRaisesRegex(DescentError, "ride.gpx"):
+        with self.assertRaisesRegex(MapError, "ride.gpx"):
             read_gpx(self.path)
 
 
@@ -87,5 +87,5 @@ class TrackTest(unittest.TestCase):
         self.assertEqual(piece[-1].tolist(), track.place(456).tolist())
 
     def test_the_descent_must_be_inside_the_track(self):
-        with self.assertRaisesRegex(DescentError, "outside"):
+        with self.assertRaisesRegex(MapError, "outside"):
             self.make(range(0, 1001, 10), start=-50)

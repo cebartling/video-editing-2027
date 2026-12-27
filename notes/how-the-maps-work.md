@@ -150,12 +150,27 @@ The method above stayed the same for all five days. These parts were added:
 - **The whole trip as one line.** The last map draws the days one after another, about three seconds each. A framed picture from each day appears beside its part of the line, and the title and total miles come last.
 - **A 3D view of a steep descent.** See [How the 3D descent works](how-the-3d-descent-works.md).
 
+## 8. The code
+
+The widescreen maps are in [tools/maps](../tools/maps/README.md). Everything that belongs to one ride is in a settings file kept with it: routes, place names, views, timing and callouts. The style is in the code, so it stays the same from day to day.
+
+| File | Job |
+|---|---|
+| `route.py` | Reads GPX and FIT files, with the miles along them |
+| `ground.py` | Reads USGS heights, for these maps and the 3D descent |
+| `relief.py` | Downloads and shades the ground, and crops it to a view |
+| `flat_map.py` | The three types of map, the callouts and the commands |
+| `drawing.py`, `output.py` | Lines, dots, words and saving video |
+
+It was checked by rebuilding the maps of Days 4 and 5 from settings alone and comparing 32 frames with the original scripts. About half are identical, and no frame differs in more than 0.3% of its pixels. The differences are lines and labels a fraction of a pixel away, and labels that fade in slightly sooner.
+
 ## What is still manual
 
-- The distances were worked out by a script but **typed into the callout list by hand**. A tool should fill them in.
-- So were the dot's pairs of seconds and kilometers.
+- **The distances** in the callout list, and the dot's pairs of seconds and miles. A tool should suggest them.
+- **Joining a recording with gaps to the planned route.** The Day 1 joiner is not in the repository.
+- **The upright maps.** They were laid out again for each day and are still in that day's scripts, as are the shorter maps of the complete trip video.
+- **Slowed drone clips.** Callouts play video at normal speed, so slow a clip down first.
 - Choosing the photos, clips and captions, and approving the result.
-- Paths and sizes are written into the scripts, so they need changes for another ride.
 
 ## If you build this again
 
