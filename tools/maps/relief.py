@@ -13,7 +13,7 @@ from ground import MapError, background_urls, read_heights
 UNITS = (3840, 2160)
 METERS_PER_DEGREE = 111319.4908  # in Web Mercator, at any latitude
 RADIUS = 6378137
-CLOSEUP_DETAIL = 4  # pixels for each map unit; the whole frame has 2
+DETAIL, CLOSEUP_DETAIL = 2, 4  # pixels for each map unit
 SLOPE = 1.5  # how much slopes are exaggerated
 MOUNTAINS = [[1750, [150, 122, 92]], [2050, [136, 120, 88]], [2250, [108, 108, 80]], [2400, [74, 92, 72]],
              [2750, [66, 92, 70]], [3100, [72, 98, 76]], [3450, [104, 116, 88]], [3650, [146, 138, 116]],
@@ -68,45 +68,72 @@ def degrees_north(y):
     return np.degrees(2 * np.arctan(np.exp(y / RADIUS)) - np.pi / 2)
 
 
-class Relief:
-    def __init__(self, folder, closeup=None):
-        try:
-            saved = json.loads((folder / "frame.json").read_text())
-        except OSError as error:
-            raise MapError(f"no ground in {folder}; run fetch first") from error
-        if closeup != saved["closeup"]:
-            raise MapError("the closeup setting has changed; run fetch again")
-        self.frame, self.closeup = Frame(saved["frame"]), closeup
-        self.whole = Image.open(folder / "relief.png").convert("RGB")
-        self.detail = Image.open(folder / "closeup.png").convert("RGB") if closeup else None
-        self.grid = np.load(folder / "heights.npy", mmap_mode="r")
+class Sheet:
+    """A picture of the ground over an area given in map units, with an optional sharper one for part of it."""
+
+    def __init__(self, picture, area, detail=None, detail_area=None):
+        self.picture, self.area = Image.open(picture).convert("RGB"), area
+        self.detail = Image.open(detail).convert("RGB") if detail_area else None
+        self.detail_area = detail_area
 
     def view(self, center, width, size):
         """A picture of the ground, and a function from map units to places in the picture."""
-        height = width * 9 / 16
-        x = min(max(center[0], width / 2), UNITS[0] - width / 2) - width / 2
-        y = min(max(center[1], height / 2), UNITS[1] - height / 2) - height / 2
+        height = width * size[1] / size[0]
+        left, top, right, bottom = self.area
+        x = min(max(center[0] - width / 2, left), right - width)
+        y = min(max(center[1] - height / 2, top), bottom - height)
 
-        def crop(image, left, top, detail):
+        def crop(image, area):
+            left, top, right, _ = area
+            detail = image.width / (right - left)
             box = ((x - left) * detail, (y - top) * detail, (x - left + width) * detail, (y - top + height) * detail)
             return image.resize(size, Image.BICUBIC, box=box, reducing_gap=2)
 
         sharp = self._sharpness(x, y, width, height)
-        picture = crop(self.whole, 0, 0, self.whole.width / UNITS[0]) if sharp < 1 else None
+        picture = crop(self.picture, self.area) if sharp < 1 else None
         if sharp > 0:
-            left, top, right, _ = self.closeup
-            detail = crop(self.detail, left, top, self.detail.width / (right - left))
+            detail = crop(self.detail, self.detail_area)
             picture = Image.blend(picture, detail, sharp) if picture else detail
         scale = size[0] / width
         return picture.convert("RGBA"), lambda points: (np.asarray(points) - (x, y)) * scale
 
     def _sharpness(self, x, y, width, height):
-        """How much of the close-up to use: all of it when zoomed in, none when it would not fill the view."""
-        if not self.closeup:
+        """How much of the detail to use: all of it when zoomed in, none when it would not fill the view."""
+        if not self.detail_area:
             return 0
-        left, top, right, bottom = self.closeup
+        left, top, right, bottom = self.detail_area
         inside = x >= left and y >= top and x + width <= right and y + height <= bottom
         return ease((900 - width) / 300) if inside else 0
+
+
+class Relief:
+    """The ground of one ride. Upright maps have their own sheet, which can reach outside the frame."""
+
+    def __init__(self, folder, closeup=None, tall=None):
+        try:
+            saved = json.loads((folder / "frame.json").read_text())
+        except OSError as error:
+            raise MapError(f"no ground in {folder}; run fetch first") from error
+        for name, wanted in (("closeup", closeup), ("tall", tall)):
+            if wanted != saved.get(name):
+                raise MapError(f"the {name} setting has changed; run fetch again")
+        self.folder, self.frame = folder, Frame(saved["frame"])
+        self.closeup, self.tall = closeup, tall
+        self.sheets = {}
+        self.grid = np.load(folder / "heights.npy", mmap_mode="r")
+
+    def view(self, center, width, size, shape="wide"):
+        if shape not in self.sheets:
+            self.sheets[shape] = self._open(shape)
+        return self.sheets[shape].view(center, width, size)
+
+    def _open(self, shape):
+        if shape == "wide":
+            return Sheet(self.folder / "relief.png", (0, 0, *UNITS), self.folder / "closeup.png", self.closeup)
+        if not self.tall:
+            raise MapError("upright maps need a tall setting, with the area to download")
+        return Sheet(self.folder / "tall.png", self.tall["area"], self.folder / "tall-closeup.png",
+                     self.tall.get("closeup"))
 
     def heights(self, points):
         """Meters."""
@@ -116,17 +143,21 @@ class Relief:
         return np.array(self.grid[rows, columns])
 
 
-def fetch(folder, frame, closeup=None, colors=None):
+def fetch(folder, frame, closeup=None, tall=None, colors=None):
     """Download the heights and draw the relief."""
     folder.mkdir(exist_ok=True)
     (folder / "frame.json").unlink(missing_ok=True)  # until everything is here, there is no ground
-    whole = download(frame.bounds, UNITS[0] * 2)
+    whole = download(frame.bounds, UNITS[0] * DETAIL)
     np.save(folder / "heights.npy", whole)
     draw(whole, frame, (0, 0, *UNITS), colors).save(folder / "relief.png")
-    if closeup:
-        detail = download(frame.part(closeup), (closeup[2] - closeup[0]) * CLOSEUP_DETAIL)
-        draw(detail, frame, closeup, colors).save(folder / "closeup.png")
-    (folder / "frame.json").write_text(json.dumps({"frame": frame.bounds, "closeup": closeup}))
+    parts = [("closeup", closeup, CLOSEUP_DETAIL, True)]
+    if tall:
+        parts += [("tall", tall["area"], DETAIL, False), ("tall-closeup", tall.get("closeup"), CLOSEUP_DETAIL, False)]
+    for name, area, detail, dark_edges in parts:
+        if area:
+            heights = download(frame.part(area), (area[2] - area[0]) * detail)
+            draw(heights, frame, area, colors, dark_edges).save(folder / f"{name}.png")
+    (folder / "frame.json").write_text(json.dumps({"frame": frame.bounds, "closeup": closeup, "tall": tall}))
 
 
 def download(bounds, columns):
@@ -135,11 +166,13 @@ def download(bounds, columns):
     return read_heights(background_urls(degrees), bounds, (east - west) / columns, "EPSG:3857", "cubic")
 
 
-def draw(heights, frame, area, colors):
+def draw(heights, frame, area, colors, dark_edges=True):
     west, south, east, north = frame.bounds
     left, top, right, bottom = area
     cell = (east - west) / UNITS[0] * (right - left) / heights.shape[1]
     picture = paint(heights, cell * np.cos(np.radians(degrees_north((south + north) / 2))), colors or MOUNTAINS)
+    if not dark_edges:
+        return Image.fromarray(np.clip(picture, 0, 255).astype("u1"))
     # Darker toward the edges of the whole frame, so words and lines stand out.
     across = (left + np.arange(heights.shape[1]) * (right - left) / heights.shape[1]) / UNITS[0]
     down = (top + np.arange(heights.shape[0]) * (bottom - top) / heights.shape[0]) / UNITS[1]

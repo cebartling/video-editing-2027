@@ -2,7 +2,7 @@
 
 Draws the maps in the ride videos. There are two programs, which share the USGS ground, the colors and the fonts:
 
-- [`flat_map.py`](#flat-maps): animated maps from above, with a moving dot, place names, photos and videos
+- [`flat_map.py`](#flat-maps): animated maps from above, with a moving dot, place names, photos and videos, widescreen or [upright](#upright-maps)
 - [`descent.py`](#the-3d-descent): a 3D view of a steep descent
 
 [How the animated maps work](../../notes/how-the-maps-work.md) and [how the 3D descent works](../../notes/how-the-3d-descent-works.md) explain the methods.
@@ -16,7 +16,7 @@ Needs [uv](https://docs.astral.sh/uv/) and ffmpeg on a Mac. The United States on
 ## Flat maps
 
 ```sh
-uv run flat_map.py fetch maps.json                  # download the ground, once: a minute or two
+uv run flat_map.py fetch maps.json                  # download the ground, once: a few minutes
 uv run flat_map.py names maps.json names.txt        # list the places near the route
 uv run flat_map.py still maps.json rim 1,5,9        # look at a few seconds of the map called rim
 uv run flat_map.py video maps.json rim rim.mp4      # silent
@@ -50,6 +50,7 @@ One file holds every map of a ride. Paths are relative to it.
 Optional:
 
 - `closeup`: an area with sharper ground, used when a map zooms in. Run `fetch` again after changing it.
+- `tall`: the ground for [upright maps](#upright-maps).
 - `heights`: the lowest and highest meters on the elevation strip. Otherwise it fits the day.
 - `frame`: the area to download, as west, south, east and north in Web Mercator meters. Otherwise it fits around `days`.
 - `colors`: the ground's color at each height in meters, lowest first, such as `[[0, [74, 92, 72]], [900, [146, 138, 116]]]`. The default suits land above 1,750 m.
@@ -76,7 +77,12 @@ Optional:
 - It starts at the view in `start`, then moves in until `width` map units fit across.
 - `dot` and `callouts` work as they do in a [rough map](../storyboard-prep/README.md#rough-maps), so they can be copied from the storyboard. Here a callout needs a `source`, and a video plays at its normal speed.
 - `names` picks from the ride's names. Leave it out for all of them.
-- `heading_times` is optional: when the heading appears and leaves, such as `[2.4, 7.4]`.
+
+Optional:
+
+- `headings`, instead of `heading`: several that take turns, such as `[{ "text": "A HERD!", "from": 2.4, "to": 7.4 }]`.
+- `shift`: how far the middle of the picture is from the dot, right and down, as parts of the picture's width. `[0.2, 0.05]` puts the dot left of the middle and a little above it.
+- `names_from`: when the place names appear. Otherwise they are there from the start.
 
 ### The tour so far
 
@@ -118,6 +124,40 @@ Optional:
 - Each day takes 3.1 seconds. The title follows the last, about 1 + 3.1 × days seconds in.
 - There is one picture for each day. `at` is its top left corner in a 1920×1080 picture, and `center` is the part of the photo to keep.
 - `places` works as in the overview.
+
+### Upright maps
+
+For phones, 1080×1920. Add `"shape": "tall"` to any map. It has its own entry beside the widescreen one, since its timing, views and callouts differ. A `follow` map otherwise has the same settings.
+
+They need their own ground, because an upright picture reaches above and below the widescreen frame. Set the area at the top of the file, in map units, then run `fetch` again:
+
+```json
+"tall": { "area": [480, -1250, 3300, 3750], "closeup": [400, -400, 1900, 1500] }
+```
+
+- `area` can go past the edges of the frame, so numbers can be negative or above 2160. A view needs a height of 16/9 of its width.
+- `closeup` is optional, as for widescreen.
+
+**The tour so far** has a shorter title and no `subtitle`, `date` or `title_out`:
+
+```json
+{
+  "type": "overview", "shape": "tall", "seconds": 9,
+  "title": "33 MILES", "facts": "All of them uphill",
+  "view": { "from": [1930, 1290, 2820], "to": [1930, 1290, 2735], "start": 0, "length": 9 },
+  "earlier": { "start": 0.3, "length": 2.4, "fade": 2.9 },
+  "today": { "start": 3.6, "length": 5 },
+  "locator": {
+    "title": "THE MOUNTAINS", "subtitle": "Western Colorado",
+    "outline": [[41, -109.05], [41, -102.05], [37, -102.05], [37, -109.05]]
+  }
+}
+```
+
+- `locator` is optional: a small outline of the state, with a dot in the middle of the ride. Add `at` to put the dot elsewhere.
+- `title_top` is optional, and moves the title up or down. It is normally 280.
+
+**The whole trip** takes 1.55 seconds a day and has no `date`. Picture corners in `at` are for a 1080×1920 picture.
 
 ## The 3D descent
 

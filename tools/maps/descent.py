@@ -63,6 +63,7 @@ class Layout:
     time: tuple
     credit: tuple
     name_ends: bool
+    shadow: tuple
 
 
 LAYOUTS = {
@@ -70,12 +71,14 @@ LAYOUTS = {
         size=(1920, 1080), seconds=24, clock=(1.6, 21.6), move_in=(.6, 4.2), pull_back=(18.6, 4.6),
         close=720, far=2050, close_angle=24, far_angle=16, turn=(-24, 16), follow=(3.6, 1.4), lean=.85, aim_above=0,
         lines=(3.2, 8, 5.4), dots=(8, 9, 10), text_in=(.5, .7), title=(70, 60, 76, "la"),
-        height=(70, 1030, 104, "ls"), time=(1850, 1030, 104, "rs"), credit=(1895, 1066, 15, "rd"), name_ends=True),
+        height=(70, 1030, 104, "ls"), time=(1850, 1030, 104, "rs"), credit=(1895, 1066, 15, "rd"), name_ends=True,
+        shadow=drawing.SOFT),
     "tall": Layout(
         size=(1080, 1920), seconds=13, clock=(.9, 11.4), move_in=(.3, 2.6), pull_back=(9.6, 2.8),
         close=800, far=2150, close_angle=25, far_angle=19, turn=(-20, 14), follow=(2, .8), lean=1, aim_above=330,
         lines=(4.5, 12, 8), dots=(12, 13, 14), text_in=(.2, .5), title=(540, 235, 150, "ma"),
-        height=(70, 1490, 140, "ls"), time=(1010, 1490, 140, "rs"), credit=(90, 1563, 20, "la"), name_ends=False),
+        height=(70, 1490, 140, "ls"), time=(1010, 1490, 140, "rs"), credit=(90, 1563, 20, "la"), name_ends=False,
+        shadow=drawing.STRONG),
 }
 
 
@@ -289,7 +292,8 @@ class Descent:
 
         self._darken(image, shown)
         feet = round(track.feet(reached), -1)
-        words = [(self.title, HEADING, layout.title, WHITE, shown), (f"{feet:,.0f} ft", HEADING, layout.height, WHITE, shown),
+        words = [(self.title, HEADING, layout.title, WHITE, shown),
+                 (f"{feet:,.0f} ft", HEADING, layout.height, WHITE, shown),
                  (self.time_of_day(seconds), HEADING, layout.time, YELLOW, shown),
                  (CREDIT, LABEL, layout.credit, (225, 225, 225), .75 * shown)]
         if layout.name_ends:
@@ -297,7 +301,7 @@ class Descent:
                 x, y = point / self.scale
                 inside = clamp((y - 130) / 40) * clamp((900 - y) / 30) * clamp((1800 - x) / 60)
                 words.append((name, LABEL, (x + 24, y, 26, "lm"), color, shown * inside))
-        drawing.write(image, words, self.scale)
+        drawing.write(image, words, self.scale, layout.shadow)
         return image.convert("RGB")
 
     def movement(self):

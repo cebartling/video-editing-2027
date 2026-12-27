@@ -152,23 +152,28 @@ The method above stayed the same for all five days. These parts were added:
 
 ## 8. The code
 
-The widescreen maps are in [tools/maps](../tools/maps/README.md). Everything that belongs to one ride is in a settings file kept with it: routes, place names, views, timing and callouts. The style is in the code, so it stays the same from day to day.
+The maps are in [tools/maps](../tools/maps/README.md). Everything that belongs to one ride is in a settings file kept with it: routes, place names, views, timing and callouts. The style is in the code, so it stays the same from day to day.
 
 | File | Job |
 |---|---|
 | `route.py` | Reads GPX and FIT files, with the miles along them |
 | `ground.py` | Reads USGS heights, for these maps and the 3D descent |
 | `relief.py` | Downloads and shades the ground, and crops it to a view |
-| `flat_map.py` | The three types of map, the callouts and the commands |
+| `wide_maps.py` | The three types of map, and the callouts |
+| `tall_maps.py` | What differs in the upright versions |
+| `flat_map.py` | The settings and the commands |
 | `drawing.py`, `output.py` | Lines, dots, words and saving video |
 
-It was checked by rebuilding the maps of Days 4 and 5 from settings alone and comparing 32 frames with the original scripts. About half are identical, and no frame differs in more than 0.3% of its pixels. The differences are lines and labels a fraction of a pixel away, and labels that fade in slightly sooner.
+The widescreen maps were checked by rebuilding those of Days 4 and 5 from settings alone and comparing 32 frames with the original scripts. About half are identical, and no frame differs in more than 0.3% of its pixels. The differences are lines and labels a fraction of a pixel away, and labels that fade in slightly sooner.
+
+**The upright maps** use the same three types, with their own views, timing and callouts. Larger words go below their places, callouts sit in the middle, and the strip becomes a rounded panel below them. They were checked the same way, against the Day 4 and Day 5 scripts for Instagram. The maps match just as closely, apart from the small credit line, which is now the same on every map.
 
 ## What is still manual
 
 - **The distances** in the callout list, and the dot's pairs of seconds and miles. A tool should suggest them.
 - **Joining a recording with gaps to the planned route.** The Day 1 joiner is not in the repository.
-- **The upright maps.** They were laid out again for each day and are still in that day's scripts, as are the shorter maps of the complete trip video.
+- **Laying out the upright maps.** Each needs its own settings, chosen by looking at stills.
+- **The complete trip video's day maps.** They are a shorter kind of map, still in that video's scripts.
 - **Slowed drone clips.** Callouts play video at normal speed, so slow a clip down first.
 - Choosing the photos, clips and captions, and approving the result.
 

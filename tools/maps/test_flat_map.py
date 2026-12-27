@@ -46,6 +46,19 @@ TRIP = {
     "pictures": [{"source": "photo.png", "at": [100, 100], "caption": "Day 1"},
                  {"source": "photo.png", "at": [1300, 100], "caption": "Day 2"}],
 }
+TALL_AREA = {"area": [500, -1000, 3300, 3400]}
+TALL_OVERVIEW = {
+    "type": "overview", "shape": "tall", "seconds": 9, "title": "33 MILES", "facts": "All of them far",
+    "view": {"from": [1900, 1000, 2400], "to": [1900, 1000, 2300], "start": 0, "length": 9},
+    "earlier": {"start": 0.3, "length": 2, "fade": 3}, "today": {"start": 4, "length": 4}, "names": {"hill": 1},
+    "places": [{"text": "START", "day": 1, "part": 0, "in": 0.1, "offset": [20, 26], "anchor": "ra"}],
+    "locator": {"title": "THE HILLS", "subtitle": "Somewhere", "outline": [[41, -110], [41, -103], [37, -103], [37, -110]]},
+}
+TALL_FOLLOW = {key: value for key, value in FOLLOW.items() if key != "names"} | {
+    "shape": "tall", "start": [1900, 1000, 1200], "width": 600}
+TALL_TRIP = TRIP | {
+    "shape": "tall", "view": {"from": [1900, 1000, 2200], "to": [1900, 1000, 2200], "start": 0, "length": 1},
+    "pictures": [{"source": "photo.png", "at": at, "caption": "Day"} for at in ([60, 1300], [700, 600])]}
 
 
 class FlatMapTest(unittest.TestCase):
@@ -57,7 +70,7 @@ class FlatMapTest(unittest.TestCase):
         write_gpx(cls.root / "one.gpx", along(500, 1800))
         write_gpx(cls.root / "two.gpx", along(1800, 3300))
         Image.new("RGB", (400, 300), BLUE).save(cls.root / "photo.png")
-        save_terrain(cls.root / "terrain")
+        save_terrain(cls.root / "terrain", tall=TALL_AREA)
         cls.settings = cls.write("maps.json")
         cls.ride = Ride(cls.settings, 480)
 
@@ -65,20 +78,65 @@ class FlatMapTest(unittest.TestCase):
     def write(cls, name, maps=None, **changes):
         path = cls.root / name
         path.write_text(json.dumps({
-            "days": ["one.gpx", "two.gpx"],
+            "days": ["one.gpx", "two.gpx"], "tall": TALL_AREA,
             "start": {"text": "HERE"}, "finish": {"text": "THERE"},
             "names": {"hill": {"text": "HILL", "at": list(FRAME.lat_lon(np.array([2400, 700]))), "kind": "peak"}},
-            "maps": maps or {"tour": OVERVIEW, "rim": FOLLOW, "trip": TRIP},
+            "maps": maps or {"tour": OVERVIEW, "rim": FOLLOW, "trip": TRIP, "tall-tour": TALL_OVERVIEW,
+                             "tall-rim": TALL_FOLLOW, "tall-trip": TALL_TRIP},
         } | changes))
         return path
 
-    def variant(self, base, **changes):
-        return Ride(self.write("variant.json", {"map": base | changes}), 480).map("map")
+    def variant(self, base, width=480, **changes):
+        settings = {key: value for key, value in (base | changes).items() if value is not None}
+        return Ride(self.write("variant.json", {"map": settings}), width).map("map")
 
     def test_every_type_draws_the_size_asked_for(self):
         for name in ("tour", "rim", "trip"):
             with self.subTest(name):
                 self.assertEqual(self.ride.map(name).frame(3).size, (480, 270))
+
+    def test_tall_maps_are_upright(self):
+        tall = Ride(self.settings, 270)
+        for name in ("tall-tour", "tall-rim", "tall-trip"):
+            with self.subTest(name):
+                self.assertEqual(tall.map(name).frame(3).size, (270, 480))
+        self.assertEqual(Ride(self.settings).map("tall-rim").size, (1080, 1920))
+
+    def test_an_unknown_shape_is_refused(self):
+        with self.assertRaisesRegex(MapError, "square"):
+            self.variant(FOLLOW, shape="square")
+
+    def test_tall_overview_draws_the_days_and_the_locator(self):
+        tour = Ride(self.settings, 270).map("tall-tour")
+        with_locator, without = tour.frame(2), self.variant(TALL_OVERVIEW, 270, locator=None).frame(2)
+        corner = (0, 340, 130, 400)
+
+        self.assertGreater(count(tour.frame(2.6), drawing.ORANGE), 50)
+        self.assertGreater(count(tour.frame(8.5), drawing.ORANGE), count(tour.frame(4), drawing.ORANGE))
+        self.assertGreater(count(with_locator.crop(corner), drawing.WHITE), count(without.crop(corner), drawing.WHITE))
+
+    def test_tall_follow_puts_callouts_in_the_middle(self):
+        rim = Ride(self.settings, 270).map("tall-rim")
+        blue = (np.abs(np.asarray(rim.frame(4)).astype(int) - BLUE) < 40).all(axis=2)
+
+        self.assertGreater(blue.sum(), 5000)
+        self.assertAlmostEqual(np.nonzero(blue)[1].mean(), 135, delta=3)
+        self.assertEqual(count(rim.frame(2), BLUE), 0)
+
+    def test_tall_trip_draws_every_day_and_its_picture(self):
+        trip = Ride(self.settings, 270).map("tall-trip")
+
+        self.assertGreater(count(trip.frame(5), BLUE), count(trip.frame(1.6), BLUE) * 1.8)
+
+    def test_several_headings_take_turns(self):
+        base = {key: value for key, value in FOLLOW.items() if key != "heading"}
+        headings = [{"text": "ONE", "from": 0, "to": 3}, {"text": "TWO", "from": 4, "to": 7}]
+        for shape in (FOLLOW, TALL_FOLLOW):
+            rim = self.variant({**shape, **base, "shape": shape.get("shape", "wide"), "start": shape["start"]},
+                               270, heading=None, headings=headings)
+            shown = [[word[0] for word in rim.heading_words(t) if word[-1] > .5] for t in (2, 3.8, 5.5)]
+
+            self.assertEqual(shown, [["ONE"], [], ["TWO"]])
 
     def test_overview_draws_the_earlier_days_then_fades_them(self):
         tour = self.ride.map("tour")

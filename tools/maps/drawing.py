@@ -12,6 +12,8 @@ YELLOW = (255, 226, 120)
 GOLD = (255, 214, 64)
 INK = (20, 24, 28)
 FONTS = "/System/Library/Fonts/Supplemental/"
+# Shadows behind words: right, down, blur, darkness, and how much wider than the words.
+SOFT, STRONG = (2, 3, 4, 235, 0), (3, 5, 7, 255, 3)
 HEADING, LABEL = "DIN Condensed Bold.ttf", "DIN Alternate Bold.ttf"
 
 
@@ -48,16 +50,19 @@ def face(name, size):
     return ImageFont.truetype(FONTS + name, int(size))
 
 
-def write(image, words, scale):
+def write(image, words, scale, shadow=SOFT):
     """Words are text, font, (x, y, size, anchor), color and how much they show."""
-    shadow, front = (Image.new("RGBA", image.size) for _ in range(2))
+    right, down, blur, darkness, wider = shadow
+    wider = round(wider * scale)
+    behind, front = (Image.new("RGBA", image.size) for _ in range(2))
     for text, name, (x, y, size, anchor), color, shown in words:
         if shown <= 0:
             continue
         font = face(name, size * scale)
-        for sheet, shift, fill in ((shadow, (2, 3), (0, 0, 0, int(235 * shown))),
-                                   (front, (0, 0), (*color, int(255 * shown)))):
-            ImageDraw.Draw(sheet).text(((x + shift[0]) * scale, (y + shift[1]) * scale), text, font=font, fill=fill,
-                                       anchor=anchor)
-    image.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(4 * scale)))
+        ImageDraw.Draw(behind).text(((x + right) * scale, (y + down) * scale), text, font=font, anchor=anchor,
+                                    fill=(0, 0, 0, int(darkness * shown)), stroke_width=wider,
+                                    stroke_fill=(0, 0, 0, int(200 * shown)) if wider else None)
+        ImageDraw.Draw(front).text((x * scale, y * scale), text, font=font, anchor=anchor,
+                                   fill=(*color, int(255 * shown)))
+    image.alpha_composite(behind.filter(ImageFilter.GaussianBlur(blur * scale)))
     image.alpha_composite(front)

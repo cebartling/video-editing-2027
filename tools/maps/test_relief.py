@@ -13,14 +13,16 @@ from relief import Frame, Relief
 FRAME = Frame((-12000000, 4500000, -11961600, 4521600))  # 38.4 by 21.6 km, so a unit is 10 m
 
 
-def save_terrain(folder, closeup=None):
+def save_terrain(folder, closeup=None, tall=None):
     """Dark ground, with a lighter close-up, that rises 1 m for each unit east."""
     folder.mkdir()
     np.save(folder / "heights.npy", np.tile(np.arange(0, 3840, 10, dtype="f4"), (216, 1)))
     Image.new("RGB", (384, 216), (60, 60, 60)).save(folder / "relief.png")
     if closeup:
         Image.new("RGB", (200, 200), (90, 90, 90)).save(folder / "closeup.png")
-    (folder / "frame.json").write_text(json.dumps({"frame": FRAME.bounds, "closeup": closeup}))
+    if tall:
+        Image.new("RGB", (160, 320), (120, 120, 120)).save(folder / "tall.png")
+    (folder / "frame.json").write_text(json.dumps({"frame": FRAME.bounds, "closeup": closeup, "tall": tall}))
 
 
 class FrameTest(unittest.TestCase):
@@ -68,6 +70,22 @@ class ReliefTest(unittest.TestCase):
 
         self.assertEqual((near, far, outside), (90, 60, 60))
         self.assertTrue(60 < between < 90)
+
+    def test_a_tall_view_uses_its_own_ground_which_can_reach_outside_the_frame(self):
+        area = {"area": [1000, -1000, 2600, 2200]}
+        save_terrain(self.folder, tall=area)
+        image, place = Relief(self.folder, tall=area).view((1800, 0), 900, (270, 480), "tall")
+
+        self.assertEqual((image.size, image.getpixel((135, 240))[0]), ((270, 480), 120))
+        self.assertEqual(place(np.array([1800, 0])).tolist(), [135, 240])
+
+    def test_a_tall_view_needs_an_area(self):
+        save_terrain(self.folder)
+
+        with self.assertRaisesRegex(MapError, "tall"):
+            Relief(self.folder).view((1800, 0), 900, (270, 480), "tall")
+        with self.assertRaisesRegex(MapError, "fetch"):
+            Relief(self.folder, tall={"area": [0, 0, 100, 100]})
 
     def test_reads_heights(self):
         save_terrain(self.folder)

@@ -50,7 +50,7 @@ The code is in [tools/maps](../tools/maps/README.md#the-3d-descent):
 
 The place, times, title and colors are in a settings file kept with the ride, not in the repository.
 
-The Day 5 video was made with earlier scripts, which had all of this written into them. The tool was checked against them: given the same ground, the widescreen frames match almost exactly. The upright ones differ only along the edges of a few lines. The background heights are now downloaded directly instead of taken from the flat map, so distant ground looks very slightly different.
+The Day 5 video was made with earlier scripts, which had all of this written into them. The tool was checked against them: given the same ground, the widescreen frames match almost exactly. The upright ones differ only along the edges of a few lines and in the added credit. The background heights are now downloaded directly instead of taken from the flat map, so distant ground looks very slightly different.
 
 ## 1. The ground
 

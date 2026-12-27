@@ -79,7 +79,7 @@ A callout is a source, a caption, a mile, and times in and out. The [3D view of 
 
 These three types are built, in [tools/maps](../tools/maps/README.md). The settings file there differs a little from the `maps.json` sketched above: it also holds the ride's routes and place names.
 
-**The vertical version** is not built. It uses the same map settings with a second layout: its own view, label and callout positions. It has its own shorter shot list. This was the most rewritten script of all, so it will show whether the split between settings and drawing works.
+**The vertical version** has its maps, which use the same settings with a second layout: their own views, timing and callouts. The rest of it is not built: its own shorter shot list, cropped clips and captions.
 
 ## Commands
 
@@ -193,8 +193,8 @@ This keeps a record of what was asked for and leaves one writer for each file.
 
 1. **Viewer.** Start with the shots of one finished day, then use it for real on the complete trip video.
 2. **Shot list and rendering.** Rebuild one finished day from settings files and compare it with the published version.
-3. **Maps from settings.** Rebuild two different days with the same code. Done for the widescreen maps of Days 4 and 5.
-4. **Vertical version** from the same settings.
+3. **Maps from settings.** Rebuild two different days with the same code. Done for Days 4 and 5.
+4. **Vertical version** from the same settings. The maps are done.
 5. **Reviewing moments** in the same viewer.
 
 The viewer comes first because the storyboard was the one step that did not work. It needs only a shot list, small copies of the clips and rough maps, so it does not have to wait for the rest. Build Choose and Play together, but start Play with straight cuts, then add dissolves, music and maps. All of these are done.
