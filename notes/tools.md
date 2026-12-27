@@ -59,6 +59,7 @@ These are short scripts, not libraries.
 - **Place finder:** where each clip and photo sits along the route.
 - **Beat tracker and song editor:** follows a drifting tempo, finds matching beats and joins them.
 - **Map renderer:** relief, labels, the moving dot, the elevation profile, and callouts that hold photos or video.
+- **3D descent renderer:** a moving camera over a hillside, drawn from lidar heights. See [how it works](how-the-3d-descent-works.md).
 - **Clip renderer and assembler:** cut to exact frame counts, then join with dissolves and music.
 - **Helmet tracker:** follows the rider by color for vertical crops.
 
@@ -67,6 +68,7 @@ These are short scripts, not libraries.
 | Source | Used for | Terms |
 |---|---|---|
 | [USGS 3D Elevation Program](https://www.usgs.gov/3d-elevation-program), 1/3 arc-second | Map relief | Public domain; credited on screen |
+| USGS 3D Elevation Program, 1 m lidar | The 3D descent | Public domain; credited on screen |
 | [USGS Geographic Names](https://www.usgs.gov/us-board-on-geographic-names/download-gnis-data) | Peaks, passes, creeks and towns | Public domain; credited on screen |
 | U.S. Forest Service pages and trail signs | Names missing from the USGS file | Used to confirm names only |
 | [Free Music Archive](https://freemusicarchive.org/) and artists' own sites | Music | Check the license on every song |

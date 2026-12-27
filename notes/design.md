@@ -75,7 +75,7 @@ Maps were the most rewritten part of the widescreen video. Three types covered n
 | **Follow** | Follows the rider along part of the route | Miles, zoom, callouts, labels |
 | **Whole trip** | Draws every day as one line, with a picture for each | Pictures and their positions |
 
-A callout is a source, a caption, a mile, and times in and out. The 3D view of a steep descent was made for one place and stays a one-off until a second video needs it.
+A callout is a source, a caption, a mile, and times in and out. The [3D view of a steep descent](how-the-3d-descent-works.md) was made for one place and stays a one-off until a second video needs it.
 
 **The vertical version** uses the same map settings with a second layout: its own view, label and callout positions. It has its own shorter shot list. This was the most rewritten script of all, so it will show whether the split between settings and drawing works.
 

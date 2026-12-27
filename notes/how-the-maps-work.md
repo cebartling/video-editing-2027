@@ -1,6 +1,6 @@
 # How the animated maps work
 
-How we made the maps in the [longer cut](longer-cut.md): the relief, the moving route, and the callouts that show photos and video where they were taken. The software is listed in [Tools used to make the videos](tools.md).
+How we made the maps in the [longer cut](longer-cut.md): the relief, the moving route, and the callouts that show photos and video where they were taken. The software is listed in [Tools used to make the videos](tools.md). [Later additions](#7-added-on-later-days) are near the end, and the 3D view from Day 5 has [its own note](how-the-3d-descent-works.md).
 
 The main idea: **every photo, clip and ride record gets a time, and every time gets a distance along one route.** Once everything is measured in kilometers from the start, the map only needs to know where the dot is.
 
@@ -140,6 +140,15 @@ Each callout is one line of data, like this example:
 3. ffmpeg joins the maps, clips and photos and adds the music.
 
 Test stills come first: any map at any second, in a moment. Then a 1080p preview for approval, then 4K from the same data.
+
+## 7. Added on later days
+
+The method above stayed the same for all five days. These parts were added:
+
+- **Earlier days on the same map.** The frame grew to hold the whole trip. The opening map draws the earlier days in orange, fades them to a faint white line, then moves in and draws the current day.
+- **Sharper close-ups.** With a frame that large, the relief went soft when zoomed in. The whole frame is now 7680×4320, and the day's close-up area has its own relief at twice that detail. The map blends from one to the other as it zooms in.
+- **The whole trip as one line.** The last map draws the days one after another, about three seconds each. A framed picture from each day appears beside its part of the line, and the title and total miles come last.
+- **A 3D view of a steep descent.** See [How the 3D descent works](how-the-3d-descent-works.md).
 
 ## What is still manual
 
