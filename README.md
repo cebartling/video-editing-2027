@@ -4,6 +4,7 @@ Video editing tools and experiments. Each tool lives in its own folder under `to
 ## Tools
 
 - [storyboard-prep](tools/storyboard-prep/README.md): makes small copies of the clips and photos in a storyboard
+- [descent](tools/descent/README.md): draws a 3D view of a steep descent, with the camera following the riders down
 - [storyboard-viewer](tools/storyboard-viewer/README.md): a Mac app to play a storyboard and say what you like
 
 Run `just` to list the commands, and `just check` to test everything.

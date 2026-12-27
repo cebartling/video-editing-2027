@@ -37,26 +37,26 @@ flowchart LR
     O --> V[Video frames]
 ```
 
-It is about 100 lines of Python using NumPy and Pillow, with Rasterio for the elevation files. There is no 3D engine, and it runs on the CPU.
+It is written in Python using NumPy and Pillow, with Rasterio for the elevation files. There is no 3D engine, and it runs on the CPU.
 
-| Script | Job |
+The code is in [tools/descent](../tools/descent/README.md):
+
+| File | Job |
 |---|---|
-| `lidar.py` | Downloads the lidar heights and puts the track on the same grid |
-| `lidar_look.py` | Draws the two test stills |
-| `wall.py` | Draws the shot: ground, camera, track and text |
-| `wall_check.py` | Measures how smoothly the camera and dot move |
-| `v_wall.py` | The 13-second upright version, built on `wall.py` |
+| `ground.py` | Downloads the heights, joins the two sets, and colors them |
+| `track.py` | Cleans the track and runs the clock |
+| `descent.py` | The camera, the drawing, both layouts and the commands |
 
-`maps.py` calls `wall.frame(k)` for this shot, so it goes through the same render and assembly steps as every other map.
+The place, times, title and colors are in a settings file kept with the ride, not in the repository.
 
-These scripts are **not in this repository**. They are with the Day 5 working files, and have the place, times and file paths written into them.
+The Day 5 video was made with earlier scripts, which had all of this written into them. The tool was checked against them: given the same ground, the widescreen frames match almost exactly. The upright ones differ only along the edges of a few lines. The background heights are now downloaded directly instead of taken from the flat map, so distant ground looks very slightly different.
 
 ## 1. The ground
 
 **Two sets of heights are joined:**
 
 - **Near:** USGS 1 m lidar, 3.2 × 2.6 km around the descent. Gullies and ledges show at this detail; the 10 m data used for the flat maps smooths them away.
-- **Far:** the 10 m data already downloaded for the flat maps, sampled every 16 m over 32 × 32 km. It fills the view to the horizon.
+- **Far:** USGS 10 m heights, the same source as the flat maps, sampled every 16 m over 32 × 32 km. It fills the view to the horizon.
 
 The lidar fades into the far data over its outer 120 m, so there is no visible edge:
 
@@ -68,7 +68,7 @@ ground = lidar * weight + far * (1 - weight)
 
 **Color and shade** use the same three light directions as the flat maps, with sandy tan low down and red-brown at the top. Heights are **not exaggerated**. The flat maps exaggerate slope 1.5 times in their shading, but here the steepness is the point, so it has to be true.
 
-The shaded colors are worked out once and saved. Frames only look them up.
+The shaded colors are worked out once, at the start. Frames only look them up.
 
 ## 2. The track and the clock
 
@@ -123,13 +123,13 @@ Each frame depends only on its time, so frames are drawn on several cores at onc
 
 ## 5. The upright version
 
-`v_wall.py` reuses the drawing code and replaces the frame size, timing, camera and text positions. It runs 13 seconds instead of 24, stays a little farther back, and aims above the dot to place it well in a tall frame. It was drawn again for the tall frame, not cropped.
+Both versions share the drawing code. Each has its own layout: frame size, timing, camera and text positions. The upright one runs 13 seconds instead of 24, stays a little farther back, and aims above the dot to place it well in a tall frame. It was drawn again for the tall frame, not cropped.
 
 ## 6. Checking it
 
 - **Stills first.** Any second can be drawn on its own, to check labels and framing.
-- **Movement by numbers.** An agent cannot watch a video, so `wall_check.py` measures the change from frame to frame. In the final version the dot moves 1.6 m in a typical frame and 8.6 m at most, and never freezes while the clock runs.
-- **Places against photos.** The script prints the dot's place and height at the times photos were taken, to compare with the pictures.
+- **Movement by numbers.** An agent cannot watch a video, so the `check` command measures the change from frame to frame. In the Day 5 shot the dot moves 1.9 m in a typical frame while the clock runs, and 8.6 m at most, and never freezes while the clock runs.
+- **Places against photos.** For Day 5 we compared the dot's place and height with the pictures taken at those times. The tool does not do this; a still shows the time and height to compare.
 - **With the music.** The silent shot was joined to each candidate song before the creator chose one.
 
 ## Limits
@@ -137,16 +137,15 @@ Each frame depends only on its time, so frames are drawn on several cores at onc
 - **The track always shows, even behind a ridge.** The drawing code knows each pixel's distance but does not use it to hide the line. That was fine for this open hillside. Another place may need it.
 - **It is a bare hillside.** The lidar heights have trees and buildings removed, and the colors are chosen, not photographed.
 - **Overhangs cannot be drawn.** Each spot on the ground has one height.
-- **The settings are in the code,** including the time zone.
+- **It is separate from the flat maps.** They are drawn by scripts that are not in this repository yet.
 
 ## Making one for another place
 
 1. Check that the USGS has 1 m lidar there. Coverage is not complete.
 2. **Ask before downloading.** The request shows the general area. This one is much tighter than the flat maps' frames. Never send the track.
-3. Change the lidar project, file grid and map zone, and the miles to include.
-4. Set the start and end times of the descent and the local time zone.
-5. Draw stills of the start, middle and end. Adjust the distance, angle and turn.
-6. Choose colors that suit the ground.
-7. Run the movement check, then a silent 1080p version for approval.
+3. Write the [settings file](../tools/descent/README.md#settings): the track, the start and end times, and the lidar project.
+4. Run `fetch`, then draw stills of the start, middle and end. Adjust the distance, angle and turn.
+5. Choose colors that suit the ground.
+6. Run `check`, then make a silent 1080p version for approval.
 
-The [design](design.md) keeps this as a one-off until a second video needs it. If one does, items 3, 4 and 6 and the camera table are the settings to move into a file.
+It has been used for one place so far. Expect the camera to need adjusting for a hillside of a different size.
