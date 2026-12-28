@@ -190,7 +190,7 @@ The same screen, with a different list. Each suggested moment plays as a short l
 - Moments from the same place are grouped, so the creator picks one instead of judging near-copies.
 - Suspected crashes come first and are never hidden.
 - To mark whole recordings by hand, without any suggestions, use the [footage marker](../tools/footage-marker/README.md).
-- The [ride survey](../tools/ride-survey/README.md#suggesting-moments) suggests the moments, and the viewer already plays them. It cannot adjust the start and end or group moments by place yet. Whether the suggestions are good enough is still untested, in [#2](https://github.com/cebartling/video-editing-2027/issues/2).
+- The [ride survey](../tools/ride-survey/README.md#suggesting-moments) suggests the moments, and the viewer already plays them. It cannot adjust the start and end or group moments by place yet. On a second ride the creator kept 59 of 60 suggested clips, but the clips missed most of the parts they had marked as highlights.
 
 ## What the viewer writes
 

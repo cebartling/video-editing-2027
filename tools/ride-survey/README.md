@@ -111,7 +111,18 @@ After the contact sheets, make a list of the moments that look good. `clips` sho
 
 `moments` suggests about 60 five-second GoPro clips, and every suspected crash. It does not look for the best seconds. It spreads clips evenly over the time the bike was moving, because on a good ride most of that is worth using. It needs a ride file.
 
-**This is not proven yet.** On the ride it was designed with, the rider kept 56 of the 60 clips, where the goal was 40, and the one real crash was among the 4 suspected ones. It still needs a test on another ride.
+**It has worked on two rides.** The goal was for the rider to keep 40 of the 60 clips:
+
+| | Designed with this ride | Tested on another ride |
+|---|---|---|
+| Clips kept | 56 of 60 | 59 of 60 |
+| Good footage that was riding time | | 95% (goal 90%) |
+| Riding time that was good | | 88% (goal 80%) |
+| Real crashes suggested | 1 of 1 | There were none |
+
+For the second ride, the rider marked 16 minutes of footage before seeing any suggestions. They had already made a video from that ride, so they knew the footage.
+
+**It does not find the best parts.** Only 5 of the 29 highlights the rider marked were in a suggested clip. Highlights were bumpier than the rest of the ride, which might help find them, but nothing uses that yet. To choose highlights yourself, use the [footage marker](../footage-marker/README.md).
 
 1. Run `moments`. It writes the log, `moments.json`, and stills of every clip nobody has checked, in `sheets/moments-1.jpg` and so on.
 2. Look at the stills, or let the agent do it. In the log, set `checked` to true, and give the clip a `title` and a `type`: action, scenery, people or story. Reject a clip with a motor vehicle, a hidden trail, haze or a hose across the picture: set `status` to `rejected`, `decided_by` to `agent`, and say why in `note`.
