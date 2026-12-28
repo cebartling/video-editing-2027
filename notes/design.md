@@ -102,7 +102,7 @@ This is built, in [tools/song-edit](../tools/song-edit/README.md). It finds the 
 | `final` | Renders 4K, with nothing else running |
 | `check` | Runs the automatic checks |
 
-`preview`, `final` and part of `check` are built, in [tools/ride-video](../tools/ride-video/README.md). `survey` is built, in [tools/ride-survey](../tools/ride-survey/README.md), except that it reports gaps in the route and does not fill them.
+`preview`, `final` and part of `check` are built, in [tools/ride-video](../tools/ride-video/README.md). `survey` is built, in [tools/ride-survey](../tools/ride-survey/README.md). It also fills gaps in the ride from a planned route.
 
 A shot is rendered again only if its settings, source or shared style changed.
 

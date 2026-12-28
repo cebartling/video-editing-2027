@@ -3,7 +3,7 @@
 Times are seconds since 1970, in UTC.
 """
 import xml.etree.ElementTree as ElementTree
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from functools import cached_property
 
@@ -25,6 +25,7 @@ class SurveyError(Exception):
 
 @dataclass
 class Gap:
+    index: int  # the last record before it
     start: float
     end: float
     meters: float
@@ -40,6 +41,15 @@ class Stop:
 
 
 @dataclass
+class Point:
+    """A corner of the line that was ridden."""
+    lat: float
+    lon: float
+    mile: float
+    record: int | None  # nothing if it comes from a planned route
+
+
+@dataclass
 class Ride:
     times: np.ndarray
     lats: np.ndarray
@@ -47,6 +57,8 @@ class Ride:
     miles: np.ndarray
     heights: np.ndarray  # meters
     speeds: np.ndarray  # meters a second
+    added: list = field(default_factory=list)  # points from a planned route, where the ride was not recorded
+    guesses: list = field(default_factory=list)  # for each filled gap, times and miles from its start to its end
 
     @cached_property
     def across(self):
@@ -67,20 +79,35 @@ class Ride:
         for index in np.flatnonzero(np.diff(self.times) > PAUSE):
             meters = float(np.hypot(*(self.places[index + 1] - self.places[index])))
             climbed = float(self.heights[index + 1] - self.heights[index])
-            found.append(Gap(float(self.times[index]), float(self.times[index + 1]), meters, climbed,
+            found.append(Gap(int(index), float(self.times[index]), float(self.times[index + 1]), meters, climbed,
                              meters > MOVED or abs(climbed) > CLIMBED))
         return found
 
     def index_at(self, time):
         return min(int(np.searchsorted(self.times, time)), len(self.times) - 1)
 
+    @cached_property
+    def line(self):
+        """Every point of the ride in order, with those from a planned route."""
+        recorded = [Point(*values, number) for number, values in
+                    enumerate(zip(self.lats.tolist(), self.lons.tolist(), self.miles.tolist()))]
+        return sorted(recorded + self.added, key=lambda point: point.mile)
+
+    @cached_property
+    def known(self):
+        """Times and miles, with the guesses."""
+        return np.array(sorted([*zip(self.times, self.miles), *(pair for pairs in self.guesses for pair in pairs)])).T
+
     def mile_at(self, time):
-        """Nothing outside the ride, or where it was not recorded."""
+        """Nothing outside the ride, or where it was not recorded and has not been filled in."""
         if not self.times[0] - PAUSE <= time <= self.times[-1] + PAUSE:
             return None
-        if any(gap.missing and gap.start < time < gap.end for gap in self.gaps):
+        if not self.guessed_at(time) and any(gap.missing and gap.start < time < gap.end for gap in self.gaps):
             return None
-        return float(np.interp(time, self.times, self.miles))
+        return float(np.interp(time, *self.known))
+
+    def guessed_at(self, time):
+        return any(pairs[0][0] < time < pairs[-1][0] for pairs in self.guesses)
 
     def moving_at(self, times):
         index = np.minimum(np.searchsorted(self.times, times), len(self.times) - 1)
@@ -117,9 +144,13 @@ class Ride:
 
     def write_gpx(self, path):
         stamp = "%Y-%m-%dT%H:%M:%SZ"
-        points = "".join(f'<trkpt lat="{lat:.7f}" lon="{lon:.7f}"><ele>{height:.1f}</ele>'
-                         f"<time>{datetime.fromtimestamp(time, timezone.utc).strftime(stamp)}</time></trkpt>\n"
-                         for time, lat, lon, height in zip(self.times, self.lats, self.lons, self.heights))
+        points = ""
+        for point in self.line:
+            details = "<src>planned route</src>"
+            if point.record is not None:
+                time = datetime.fromtimestamp(self.times[point.record], timezone.utc).strftime(stamp)
+                details = f"<ele>{self.heights[point.record]:.1f}</ele><time>{time}</time>"
+            points += f'<trkpt lat="{point.lat:.7f}" lon="{point.lon:.7f}">{details}</trkpt>\n'
         path.write_text('<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="ride-survey" '
                         f'xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>\n{points}</trkseg></trk></gpx>\n')
 

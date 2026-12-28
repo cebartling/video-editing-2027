@@ -8,7 +8,8 @@ usage: survey.py measure SETTINGS
        survey.py sheets SETTINGS [--every SECONDS]
 
 SETTINGS is a JSON file in a folder of its own, kept with the ride. The results go beside it. measure
-writes report.md, measurements.json and route.gpx. sheets makes contact sheets. Sources are only read.
+writes report.md, measurements.json and route.gpx, and joined.png if it fills missing stretches. sheets
+makes contact sheets. Sources are only read.
 """
 import argparse
 import json
@@ -25,15 +26,16 @@ import numpy as np
 from PIL import Image
 
 import camera
+import join
 import sheets
 from camera import ClockError
 from ride import METERS_PER_DEGREE, METERS_PER_MILE, Ride, SurveyError, read_rides
 
-KEYS = {"time_zone", "media", "rides", "planned", "places", "camera_fast"}
+KEYS = {"time_zone", "media", "rides", "planned", "places", "camera_fast", "fill_from"}
 GOPRO, DRONE = re.compile(r"G[XH]\d{6}$"), re.compile(r"dji", re.IGNORECASE)
 VIDEOS, PHOTOS = (".mp4", ".mov"), (".jpg", ".jpeg", ".heic", ".png")
 KINDS = ("gopro", "drone", "phone")
-TAKEN, OFFSET, EXIF = 0x9003, 0x9011, 0x8769
+TAKEN, OFFSET, EXIF, GPS = 0x9003, 0x9011, 0x8769, 0x8825
 IMPACTS = 16
 UNSEEN = 20 * 60  # seconds without a clip or photo worth mentioning
 NEAR_STOP, NEAR_ROUTE = 1500, 900  # meters
@@ -46,6 +48,7 @@ class Photo:
     name: str
     path: Path  # a JPEG copy
     start: float | None
+    place: tuple | None = None  # latitude and longitude
     kind: str = "photo"
     seconds: float = 0
 
@@ -62,13 +65,16 @@ class Day:
     clock: ClockError
     planned: list
     places: list
+    fills: list
 
     def clock_time(self, time, form="%H:%M:%S"):
         return datetime.fromtimestamp(round(time), self.zone).strftime(form)
 
-    def mile(self, time, form="{:.1f}"):
+    def mile(self, time, before=""):
         mile = self.ride.mile_at(time) if self.ride and time is not None else None
-        return "" if mile is None else form.format(mile)
+        if mile is None:
+            return ""
+        return before + ("~" if self.ride.guessed_at(time) else "") + f"{mile:.1f}"
 
     def of(self, *kinds):
         return [clip for clip in self.clips if clip.kind in kinds]
@@ -119,9 +125,15 @@ def survey(settings_path):
     for clip in clips:
         if clip.kind != "gopro":
             clip.start = clip.created
+    fills = []
+    if settings.get("fill_from"):
+        if not ride:
+            raise SurveyError("fill_from needs a ride file to fill")
+        ride, fills = join.fill(ride, folder / settings["fill_from"], photos)
+        join.draw(ride, folder / settings["fill_from"], photos, folder / "joined.png")
     return Day(folder, zone, in_order(clips), in_order(photos), len(live), unused, ride, clock,
                [folder / name for name in settings.get("planned", [])],
-               read_places([folder / name for name in settings.get("places", [])]))
+               read_places([folder / name for name in settings.get("places", [])]), fills)
 
 
 def in_order(sources):
@@ -163,13 +175,23 @@ def read_photo(path, copies, zone):
         if result.returncode or not copy.exists():
             raise SurveyError(f"cannot read {path}: {result.stderr.strip()}")
     with Image.open(copy) as image:
-        details = image.getexif().get_ifd(EXIF)
+        exif = image.getexif()
+        details, gps = exif.get_ifd(EXIF), exif.get_ifd(GPS)
+    place = (degrees(gps[2], gps[1] == "S"), degrees(gps[4], gps[3] == "W")) if {1, 2, 3, 4} <= set(gps) else None
     if TAKEN not in details:
-        return Photo(path.stem, copy, None)
+        return Photo(path.stem, copy, None, place)
     taken = datetime.strptime(details[TAKEN], "%Y:%m:%d %H:%M:%S")
     if OFFSET in details:
-        return Photo(path.stem, copy, datetime.fromisoformat(f"{taken.isoformat()}{details[OFFSET]}").timestamp())
-    return Photo(path.stem, copy, taken.replace(tzinfo=zone).timestamp())
+        taken = datetime.fromisoformat(f"{taken.isoformat()}{details[OFFSET]}")
+    else:
+        taken = taken.replace(tzinfo=zone)
+    return Photo(path.stem, copy, taken.timestamp(), place)
+
+
+def degrees(parts, negative):
+    """Degrees, minutes and seconds as one number."""
+    whole, minutes, seconds = map(float, parts)
+    return (whole + minutes / 60 + seconds / 3600) * (-1 if negative else 1)
 
 
 def read_places(paths):
@@ -258,12 +280,16 @@ def ride_summary(day):
     moved = np.minimum(np.diff(ride.times), 2)[ride.speeds[:-1] > 1].sum()
     high, low = int(ride.heights.argmax()), int(ride.heights.argmin())
     every = range(0, int(ride.miles[-1]) + 1, 2)
+    added = sum(fill.meters or 0 for fill in day.fills) / METERS_PER_MILE
+    length = f"about {ride.miles[-1]:.1f} miles, {added:.1f} of them filled in from the planned route" if added \
+        else f"{ride.miles[-1]:.1f} miles"
     profile = [[mile, day.clock_time(ride.times[at], "%H:%M"), f"{ride.heights[at] * FEET:,.0f}"]
+               if ride.miles[at] - mile < .5 else [mile, "", "not recorded"]
                for mile in every for at in [min(int(np.searchsorted(ride.miles, mile)), len(ride.miles) - 1)]]
     return "\n".join([
         "## The ride", "",
         f"- {day.clock_time(ride.times[0], '%B %-d, %Y, %H:%M')} to {day.clock_time(ride.times[-1], '%H:%M')}: "
-        f"{ride.miles[-1]:.1f} miles, {(ride.times[-1] - ride.times[0]) / 3600:.1f} hours, moving for "
+        f"{length}, {(ride.times[-1] - ride.times[0]) / 3600:.1f} hours, moving for "
         f"{moved / 3600:.1f}",
         f"- Highest {ride.heights[high] * FEET:,.0f} ft at mile {ride.miles[high]:.1f}, lowest "
         f"{ride.heights[low] * FEET:,.0f} ft at mile {ride.miles[low]:.1f}. A bike computer's heights drift",
@@ -278,9 +304,12 @@ def pauses(day):
         inside = sum(gap.start < photo.start < gap.end for photo in day.photos if photo.start is not None)
         lines.append(f"- **Missing: {day.clock_time(gap.start, '%H:%M')} to {day.clock_time(gap.end, '%H:%M')}.** The "
                      f"ride went on for {gap.meters / METERS_PER_MILE:.1f} miles in a straight line and "
-                     f"{gap.climbed * FEET:+,.0f} ft without being recorded. Photos taken then: {inside}")
+                     f"{gap.climbed * FEET:+,.0f} ft without being recorded. Photos taken then: {inside}"
+                     + "".join(filled(fill) for fill in day.fills if fill.gap.index == gap.index))
     if not missing:
         lines.append("Nothing is missing from the ride file.")
+    elif not day.fills:
+        lines += ["", "To fill this in, name a planned route as `fill_from` in the settings."]
     stops = [[day.clock_time(stop.start, "%H:%M"), minutes(stop.end - stop.start),
               f"{day.ride.miles[stop.index]:.1f}",
               ", ".join(f"{name} ({kind})" for name, kind in near(day, stop.index, NEAR_STOP)[:4])]
@@ -288,6 +317,14 @@ def pauses(day):
     if stops:
         lines += ["", table(["Stop", "Length", "Mile", "Near"], stops)]
     return "\n".join(lines)
+
+
+def filled(fill):
+    if fill.meters is None:
+        return ". **Not filled:** the planned route does not pass both ends"
+    checked = f". Photos with a place were {min(fill.photos):.0f} to {max(fill.photos):.0f} m from it, usually " \
+              f"{np.median(fill.photos):.0f}" if fill.photos else ". No photo has a place to check it with"
+    return f". Filled with {fill.meters / METERS_PER_MILE:.1f} miles of the planned route{checked}"
 
 
 def near(day, index, meters):
@@ -300,14 +337,19 @@ def near(day, index, meters):
 
 def near_route(day):
     """The first time the ride comes close to each named place."""
-    spots = day.ride.flat(*np.array([place[2:] for place in day.places]).T)
-    index = day.ride.tenths()
+    ride, line = day.ride, day.ride.line
+    tenths = np.arange(0, ride.miles[-1], .1)
+    miles = [point.mile for point in line]
+    path = ride.flat(*(np.interp(tenths, miles, [getattr(point, side) for point in line]) for side in ("lat", "lon")))
+    times = np.interp(tenths, ride.known[1], ride.known[0])
+    spots = ride.flat(*np.array([place[2:] for place in day.places]).T)
     rows = []
     for spot, (name, kind, *_) in zip(spots, day.places):
-        close = np.hypot(*(day.ride.places[index] - spot).T) < NEAR_ROUTE
+        close = np.hypot(*(path - spot).T) < NEAR_ROUTE
         if close.any():
-            at = index[close.argmax()]
-            rows.append((float(day.ride.miles[at]), day.clock_time(day.ride.times[at], "%H:%M"), f"{name} ({kind})"))
+            at = int(close.argmax())
+            about = "~" if ride.guessed_at(times[at]) else ""
+            rows.append((float(tenths[at]), about + day.clock_time(times[at], "%H:%M"), f"{name} ({kind})"))
     return "## Places passed\n\n" + table(["Mile", "Time", "Place"], [(f"{mile:.1f}", *rest)
                                                                        for mile, *rest in sorted(rows)])
 
@@ -368,7 +410,7 @@ def coverage(day):
 def miles_ridden(day, hour):
     if not day.ride:
         return ""
-    first, last = np.interp([hour.timestamp(), hour.timestamp() + 3600], day.ride.times, day.ride.miles)
+    first, last = np.interp([hour.timestamp(), hour.timestamp() + 3600], *day.ride.known)
     return f"{last - first:.1f}"
 
 
@@ -415,7 +457,7 @@ def label(day, name, start, second=None):
     if second is not None:
         parts.append(f"{second // 60}:{second % 60:02d}")
     if start is not None:
-        parts += [day.clock_time(start + (second or 0), "%H:%M"), day.mile(start + (second or 0), "mi {:.1f}")]
+        parts += [day.clock_time(start + (second or 0), "%H:%M"), day.mile(start + (second or 0), "mi ")]
     return "  ".join(part for part in parts if part)
 
 

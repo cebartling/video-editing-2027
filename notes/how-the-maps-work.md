@@ -42,14 +42,14 @@ No single source covers the day. The FIT files know when and where, but have gap
 
 ### Joining the FIT files and the GPX
 
-The day had two FIT files, and the Karoo was paused for over three hours of the main climb. The route joiner makes one unbroken line:
+The day had two FIT files, and the Karoo was paused for over three hours of the main climb. The route joiner, now part of [tools/ride-survey](../tools/ride-survey/README.md), makes one unbroken line:
 
 1. Read both FIT files, merge the records and **sort them by time**.
 2. Convert the FIT and GPX points to meters from a shared starting point.
 3. Check that the ride followed the plan. The recording was a median of 2.4 m from the planned route.
 4. Find real gaps: more than 60 seconds between records **and** more than 50 m between positions. A long time gap with no movement is just a stop.
 5. In each gap, find the nearest point on the GPX to both ends, and insert the GPX points between them.
-6. Mark every point `track` or `route`, so we always know which parts were recorded and which were planned.
+6. Mark the points that came from the plan, so we always know which parts were recorded and which were planned.
 7. **Check the filled part with the photos.** Those taken during the pause fell along the planned route in the right order, all but one of the stops within 25 m.
 
 The result is a list of points with a running distance: the ruler that everything else is measured against.
@@ -171,7 +171,6 @@ The widescreen maps were checked by rebuilding those of Days 4 and 5 from settin
 ## What is still manual
 
 - **The distances** in the callout list, and the dot's pairs of seconds and miles. A tool should suggest them.
-- **Joining a recording with gaps to the planned route.** The Day 1 joiner is not in the repository.
 - **Laying out the upright maps.** Each needs its own settings, chosen by looking at stills.
 - **The complete trip video's day maps.** They are a shorter kind of map, still in that video's scripts.
 - **Slowed drone clips.** Callouts play video at normal speed, so slow a clip down first.

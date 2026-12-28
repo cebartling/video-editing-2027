@@ -98,6 +98,33 @@ class SurveyTest(unittest.TestCase):
 
         self.assertIn("09:21 to 10:29", self.report(rides=["long.fit"]).split("Nothing recorded")[1])
 
+    def test_fills_a_missing_stretch_from_a_planned_route(self):
+        rows = [(n, 38 + 5 * n * NORTH, -108, 5 * n, 1500, 5) for n in range(300)]
+        rows += [(n, 38 + 5 * n * NORTH, -108, 5 * (n - 900), 1500, 5) for n in range(1200, 1800)]
+        write_fit(self.root / "part.fit", rows, int(START) - FIT_EPOCH)
+        plan = f'<gpx><trk><trkpt lat="38" lon="-108"/><trkpt lat="{38 + 3000 * NORTH}" lon="-108"/>' \
+               f'<trkpt lat="{38 + 9000 * NORTH}" lon="-108"/></trk></gpx>'
+        (self.root / "plan.gpx").write_text(plan)
+        hint = self.report(rides=["part.fit"])
+        self.assertIn("fill_from", hint)
+        self.assertRegex(self.line(hint, "dji_0001"), r"\| 09:10:00 \| +\|")
+
+        report = self.report(rides=["part.fit"], fill_from="plan.gpx")
+        self.assertRegex(report, "about 5.6 miles, .*2.8 of them filled in")
+        self.assertRegex(self.line(report, "dji_0001"), r"\| 09:10:00 \| ~1.9 \|")
+        self.assertRegex(self.line(report, "IMG_0002"), r"\| 09:21:40 \| 4.0 \|")
+        self.assertIn("planned route", (self.root / "route.gpx").read_text())
+        self.assertTrue((self.root / "joined.png").exists())
+
+    def test_reads_where_a_photo_was_taken(self):
+        exif = Image.Exif()
+        exif.get_ifd(0x8825).update({1: "S", 2: (10.0, 30.0, 0.0), 3: "E", 4: (20.0, 0.0, 36.0)})
+        Image.new("RGB", (30, 40)).save(self.root / "south.jpg", exif=exif)
+        (self.root / "copies").mkdir()
+
+        photo = survey.read_photo(self.root / "south.jpg", self.root / "copies", None)
+        self.assertEqual([round(value, 5) for value in photo.place], [-10.5, 20.01])
+
     def test_never_prints_a_place(self):
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
