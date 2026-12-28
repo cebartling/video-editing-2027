@@ -42,6 +42,7 @@ Work in this order. **Stop for the creator's approval where it says so,** becaus
 - Build the video around an animated map. The active route is orange with a white outline, and earlier days are faded. Ask before changing this look.
 - Take heights from the USGS, not the bike computer.
 - The title always shows the date of the ride.
+- Every description, caption and post says the year of the ride.
 - No motor vehicles or haze in clips, unless the creator asks for them.
 - Only the creator can reject a suspected crash.
 - Quote the creator's exact words, and never add feelings they did not mention.
