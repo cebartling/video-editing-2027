@@ -2,7 +2,9 @@
 
 What is installed, what each tool does, and the data and services behind the videos. Versions are from December 24, 2026.
 
-There is no app yet. The videos are made with throwaway Python scripts that call ffmpeg. The scripts are kept with the footage, not in this repo. This list comes from the second ride's scripts and the work on its longer cut, so a tool used only for the first ride may be missing.
+This is about the software and data underneath. For this project's own tools, see the [list in the README](../README.md#tools), and [AGENTS.md](../AGENTS.md) for the order they are used in.
+
+The first videos were made with throwaway Python scripts that called ffmpeg, kept with the footage. Most of those scripts have since become the tools in this repository.
 
 ## At a glance
 
@@ -52,8 +54,11 @@ The rest is the standard library. `multiprocessing` draws map frames on several 
 
 ## Written for this project
 
-These are short scripts, not libraries.
+Two Mac apps in SwiftUI, and Python programs that can be run on their own:
 
+- **Footage marker:** marks the good, best and bad parts of recordings, frame by frame. It is in [tools/footage-marker](../tools/footage-marker/README.md).
+- **Storyboard viewer:** plays a storyboard or suggested clips, and records what the creator likes. It is in [tools/storyboard-viewer](../tools/storyboard-viewer/README.md), and [tools/storyboard-prep](../tools/storyboard-prep/README.md) makes its small clips.
+- **Clip suggestions and outline check:** parts of the [ride survey](../tools/ride-survey/README.md#suggesting-moments).
 - **GPMF reader:** acceleration and GPS from the GoPro telemetry track. It is part of the [ride survey](../tools/ride-survey/README.md).
 - **Ride survey:** puts every source on one timeline, measures the camera's clock error, and finds stops, missing stretches and hard hits. It is in [tools/ride-survey](../tools/ride-survey/README.md).
 - **Clip previews:** three frames of each moment that might be used, with its speed. They are part of the [ride survey](../tools/ride-survey/README.md#previews-of-moments).
