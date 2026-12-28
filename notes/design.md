@@ -77,7 +77,7 @@ Maps were the most rewritten part of the widescreen video. Three types covered n
 
 A callout is a source, a caption, a mile, and times in and out. The [3D view of a steep descent](how-the-3d-descent-works.md) was made for one place. It is now [a tool](../tools/maps/README.md#the-3d-descent) with its own settings file, but it has not been tried on a second place.
 
-These three types are built, in [tools/maps](../tools/maps/README.md). The settings file there differs a little from the `maps.json` sketched above: it also holds the ride's routes and place names.
+These three types are built, and a short map of one day for a trip video, in [tools/maps](../tools/maps/README.md). The settings file there differs a little from the `maps.json` sketched above: it also holds the ride's routes and place names.
 
 **The vertical version** has its maps, which use the same settings with a second layout: their own views, timing and callouts.
 

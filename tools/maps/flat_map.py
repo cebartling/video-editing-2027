@@ -23,6 +23,7 @@ import numpy as np
 
 import output
 import relief
+from day_map import Day
 from ground import MapError
 from relief import Frame, Relief
 from route import Route, read_route
@@ -30,6 +31,7 @@ from tall_maps import TallFollow, TallOverview, TallTrip
 from wide_maps import Follow, Overview, Trip
 
 KINDS = {("overview", "wide"): Overview, ("follow", "wide"): Follow, ("trip", "wide"): Trip,
+         ("day", "wide"): Day,
          ("overview", "tall"): TallOverview, ("follow", "tall"): TallFollow, ("trip", "tall"): TallTrip}
 ROUTE_STEP = .008  # miles between the points of today's route
 STRIP_STEP = .025  # miles between heights in the elevation strip
@@ -47,7 +49,10 @@ class Ride:
 
         lines = [read_route(self.path.parent / name) for name in self.settings["days"]]
         days = [frame.units(lats, lons) for lats, lons, _ in lines]
-        self.today = Route.spaced(days[-1], lines[-1][2], ROUTE_STEP)
+        miles = lines[-1][2]
+        if "miles" in self.settings:
+            miles = miles * self.settings["miles"] / miles[-1]
+        self.today = Route.spaced(days[-1], miles, ROUTE_STEP)
         self.earlier = Route.measured(np.vstack(days[:-1])) if days[1:] else None
         self.days = [Route.measured(day[::max(1, len(day) // 1500)]) for day in days]
         self.names = {key: name | {"place": frame.units(*([value] for value in name["at"]))[0]}

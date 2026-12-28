@@ -46,6 +46,10 @@ TRIP = {
     "pictures": [{"source": "photo.png", "at": [100, 100], "caption": "Day 1"},
                  {"source": "photo.png", "at": [1300, 100], "caption": "Day 2"}],
 }
+DAY = {
+    "type": "day", "seconds": 9, "title": "DAY 2", "subtitle": "Here to there", "stops": ["FIRST", "SECOND", "THIRD"],
+    "dot": [[1, 0], [3, 5], [6, 5], [8, 40]], "names": [], "callouts": FOLLOW["callouts"],
+}
 TALL_AREA = {"area": [500, -1000, 3300, 3400]}
 TALL_OVERVIEW = {
     "type": "overview", "shape": "tall", "seconds": 9, "title": "33 MILES", "facts": "All of them far",
@@ -193,6 +197,58 @@ class FlatMapTest(unittest.TestCase):
         self.assertGreater(count(first, (255, 0, 0)), 3000)
         self.assertGreater(count(later, BLUE), 3000)
         self.assertGreater(count(held, BLUE), 3000)
+
+    def test_day_moves_in_until_the_route_is_left_of_the_callouts(self):
+        day = self.variant(DAY)
+        (_, first), (center, last) = day.camera(0), day.camera(4)
+        left, right = ((x - center[0]) / last * 1920 + 960 for x in (1800, 3300))
+
+        self.assertAlmostEqual(first, 3840)
+        np.testing.assert_allclose((left, right), (160, 960), atol=2)
+
+    def test_day_shows_everything_when_the_route_fills_the_frame(self):
+        write_gpx(self.root / "wide.gpx", along(100, 3700))
+        day = Ride(self.write("wide.json", {"map": DAY | {"stops": ["A", "B"]}}, days=["wide.gpx"]), 480).map("map")
+
+        for seconds in (0, 2, 4):
+            self.assertEqual((*day.camera(seconds)[0], day.camera(seconds)[1]), (1920, 1080, 3840))
+
+    def test_day_draws_the_route_and_shows_callouts_at_their_time(self):
+        day = self.variant(DAY)
+        start, during, end = (day.frame(t) for t in (.5, 4, 8.8))
+
+        self.assertGreater(count(end, drawing.ORANGE), count(start, drawing.ORANGE) + 100)
+        self.assertEqual([count(image, BLUE) > 3000 for image in (start, during, end)], [False, True, False])
+
+    def test_day_names_every_stop_so_far(self):
+        words = self.variant(DAY).stop_words(lambda points: np.array([200., 100]), 5, cover=0)
+
+        self.assertEqual([word[0] for word in words], ["FIRST", "SECOND", "THIRD"])
+
+    def test_day_puts_the_name_of_the_finish_where_it_is_told(self):
+        spots = {side: self.variant(DAY, finish_side=side).stop_words(lambda points: np.array([100., 100]), 5, 0)[-1][2]
+                 for side in ("left", "above", "below")}
+
+        self.assertLess(spots["left"][0], 380)
+        self.assertLess(spots["above"][1], 400)
+        self.assertGreater(spots["below"][1], 400)
+        with self.assertRaisesRegex(MapError, "beside"):
+            self.variant(DAY, finish_side="beside")
+
+    def test_day_can_hold_back_names_until_it_has_moved_in(self):
+        day = self.variant(DAY, names=["hill"], late_names=["hill"])
+
+        self.assertEqual([round(day.names_shown(t)[0][1], 1) for t in (1, 4)], [0, .9])
+
+    def test_day_needs_a_stop_for_each_end(self):
+        with self.assertRaisesRegex(MapError, "3 stops"):
+            self.variant(DAY, stops=["FIRST", "SECOND"])
+
+    def test_miles_sets_the_length_of_today(self):
+        ride = Ride(self.write("miles.json", miles=50), 480)
+
+        self.assertAlmostEqual(ride.today.length, 50)
+        np.testing.assert_allclose(ride.today.at(25), self.ride.today.at(self.ride.today.length / 2), atol=1)
 
     def test_trip_draws_every_day_and_its_picture(self):
         trip = self.ride.map("trip")

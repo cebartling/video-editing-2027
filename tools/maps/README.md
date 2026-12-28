@@ -49,6 +49,7 @@ One file holds every map of a ride. Paths are relative to it.
 
 Optional:
 
+- `miles`: the length of today's route, such as the one the bike computer gave. A GPX file is then stretched to match it.
 - `closeup`: an area with sharper ground, used when a map zooms in. Run `fetch` again after changing it.
 - `tall`: the ground for [upright maps](#upright-maps).
 - `heights`: the lowest and highest meters on the elevation strip. Otherwise it fits the day.
@@ -125,9 +126,30 @@ Optional:
 - There is one picture for each day. `at` is its top left corner in a 1920×1080 picture, and `center` is the part of the photo to keep.
 - `places` works as in the overview.
 
+### One day of a trip
+
+A short map for each day of a longer video. It starts on the whole frame, moves in to today's route in about three seconds, and shows callouts on the right.
+
+```json
+{
+  "type": "day", "seconds": 14, "title": "DAY 2", "subtitle": "First Hut to Second Hut   |   33 miles",
+  "stops": ["TRAILHEAD", "FIRST HUT", "SECOND HUT"],
+  "dot": [[1, 0], [3, 8], [5.7, 8], [13.4, 33]],
+  "callouts": [{ "title": "The valley below", "source": "photo.jpg", "mile": 8, "from": 3, "to": 6 }]
+}
+```
+
+- The camera needs no settings. It fits today's route into the space below the title and left of the callouts.
+- `stops` names the start of every day so far, then today's finish.
+- `dot`, `callouts` and `names` work as they do when [following the route](#following-the-route).
+- `finish_side` is optional: `left`, `above` or `below`. It is normally `left`. Use another if the finish ends up near the left edge.
+- `late_names` is optional: names that wait until the map has moved in, because they are crowded before that.
+
+Make a settings file for each day, in its own folder, because the last of the `days` is today. Set `frame` to choose how much of the tour shows at the start.
+
 ### Upright maps
 
-For phones, 1080×1920. Add `"shape": "tall"` to any map. It has its own entry beside the widescreen one, since its timing, views and callouts differ. A `follow` map otherwise has the same settings.
+For phones, 1080×1920. Add `"shape": "tall"` to any map except a `day`, which has no upright version. It has its own entry beside the widescreen one, since its timing, views and callouts differ. A `follow` map otherwise has the same settings.
 
 They need their own ground, because an upright picture reaches above and below the widescreen frame. Set the area at the top of the file, in map units, then run `fetch` again:
 

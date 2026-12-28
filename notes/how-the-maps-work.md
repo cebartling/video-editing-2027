@@ -159,20 +159,22 @@ The maps are in [tools/maps](../tools/maps/README.md). Everything that belongs t
 | `route.py` | Reads GPX and FIT files, with the miles along them |
 | `ground.py` | Reads USGS heights, for these maps and the 3D descent |
 | `relief.py` | Downloads and shades the ground, and crops it to a view |
-| `wide_maps.py` | The three types of map, and the callouts |
+| `wide_maps.py` | The first three types of map, and the callouts |
+| `day_map.py` | The short map of one day, for a trip video |
 | `tall_maps.py` | What differs in the upright versions |
 | `flat_map.py` | The settings and the commands |
 | `drawing.py`, `output.py` | Lines, dots, words and saving video |
 
 The widescreen maps were checked by rebuilding those of Days 4 and 5 from settings alone and comparing 32 frames with the original scripts. About half are identical, and no frame differs in more than 0.3% of its pixels. The differences are lines and labels a fraction of a pixel away, and labels that fade in slightly sooner.
 
-**The upright maps** use the same three types, with their own views, timing and callouts. Larger words go below their places, callouts sit in the middle, and the strip becomes a rounded panel below them. They were checked the same way, against the Day 4 and Day 5 scripts for Instagram. The maps match just as closely, apart from the small credit line, which is now the same on every map.
+**The short day maps** of the complete trip video were checked against ten frames of each of its five. At most about 0.6% of pixels differ visibly. One thing was changed on purpose: the name of the finish used to jump to the other side of its dot while the map moved in, and now it stays on one side.
+
+**The upright maps** use the first three types, with their own views, timing and callouts. Larger words go below their places, callouts sit in the middle, and the strip becomes a rounded panel below them. They were checked the same way, against the Day 4 and Day 5 scripts for Instagram. The maps match just as closely, apart from the small credit line, which is now the same on every map.
 
 ## What is still manual
 
 - **The distances** in the callout list, and the dot's pairs of seconds and miles. A tool should suggest them.
 - **Laying out the upright maps.** Each needs its own settings, chosen by looking at stills.
-- **The complete trip video's day maps.** They are a shorter kind of map, still in that video's scripts.
 - **Slowed drone clips.** Callouts play video at normal speed, so slow a clip down first.
 - Choosing the photos, clips and captions, and approving the result.
 

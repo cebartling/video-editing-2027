@@ -1,4 +1,4 @@
-"""The three types of flat map, in their widescreen shape. tall_maps.py has the upright ones."""
+"""Three types of flat map, in their widescreen shape. tall_maps.py has the upright ones, day_map.py another."""
 import dataclasses
 import hashlib
 import json
@@ -249,7 +249,48 @@ class CalloutStyle:
     shadow: tuple  # right, down, blur and darkness
 
 
-class Follow(Map):
+class Moving(Map):
+    """A dot that moves along today's route, with callouts tied to it."""
+
+    DOTS = {"callout": 6.5, "moving": 10}
+
+    def __init__(self, ride, settings):
+        super().__init__(ride, settings)
+        self.times, self.miles = zip(*settings["dot"])
+        if list(self.times) != sorted(set(self.times)):
+            raise MapError("dot times must go up")
+        self.callouts = [Callout(ride, callout, self.scale, self.CALLOUT) for callout in settings.get("callouts", [])]
+
+    def mile(self, seconds):
+        """Averaged over a second, so the dot eases between speeds."""
+        return float(np.mean(np.interp(seconds + np.arange(-.5, .51, .05), self.times, self.miles)))
+
+    def cover(self, seconds):
+        """How much names must give way to a callout."""
+        return max([callout.shown(seconds) for callout in self.callouts], default=0)
+
+    def draw_ahead(self, image, place, mile, earlier, rest):
+        """The earlier days and the rest of today, faded to these strengths."""
+        today = self.ride.today
+        if self.ride.earlier:
+            before = place(self.ride.earlier.points)
+            self.faded(image, earlier, lambda sheet: self.stroke(sheet, before, WHITE, self.EARLIER))
+        if mile < today.length - .01:
+            points = place(today.piece(mile, today.length))
+            self.faded(image, rest, lambda sheet: self.stroke(sheet, points, WHITE, self.REST))
+
+    def mark_callouts(self, layer, place, seconds):
+        for callout in self.callouts:
+            marked = ease((seconds - callout.first) / .4)
+            if marked:
+                self.dot(layer, place(self.ride.today.at(callout.mile)), self.DOTS["callout"], WHITE, shown=marked)
+
+    def draw_callouts(self, image, place, seconds):
+        for callout in self.callouts:
+            callout.draw(image, place(self.ride.today.at(callout.mile)), seconds)
+
+
+class Follow(Moving):
     """Close to today's route, following the dot, with callouts and an elevation strip."""
 
     ZOOM = 2.4  # seconds to move in
@@ -265,20 +306,12 @@ class Follow(Map):
 
     def __init__(self, ride, settings):
         super().__init__(ride, settings)
-        self.times, self.miles = zip(*settings["dot"])
-        if list(self.times) != sorted(set(self.times)):
-            raise MapError("dot times must go up")
         self.first, self.width = settings["start"], settings["width"]
         self.headings = settings.get("headings") or [self.only_heading(settings["heading"])]
         self.names = [ride.name(key) for key in settings.get("names", ride.names)]
-        self.callouts = [Callout(ride, callout, self.scale, self.CALLOUT) for callout in settings.get("callouts", [])]
         low, high = ride.strip.min(), ride.strip.max()
         room = max(high - low, 50) * .15
         self.low, self.high = ride.settings.get("heights", (low - room, high + room))
-
-    def mile(self, seconds):
-        """Averaged over a second, so the dot eases between speeds."""
-        return float(np.mean(np.interp(seconds + np.arange(-.5, .51, .05), self.times, self.miles)))
 
     def only_heading(self, text):
         return {"text": text, "from": None}
@@ -301,25 +334,17 @@ class Follow(Map):
         mile = self.mile(seconds)
         shown = self.panel_shown(seconds)
         named = ease((seconds - self.settings.get("names_from", -1)) / .5)
-        cover = max([callout.shown(seconds) for callout in self.callouts], default=0)
+        cover = self.cover(seconds)
 
         layer = self.layer()
         words = self.tags(layer, place, [(name, named) for name in self.names], cover, shown,
                           self.heading_shown(seconds))
-        if ride.earlier:
-            before = place(ride.earlier.points)
-            self.faded(image, .45, lambda sheet: self.stroke(sheet, before, WHITE, self.EARLIER))
-        if mile < today.length - .01:
-            rest = place(today.piece(mile, today.length))
-            self.faded(image, .47, lambda sheet: self.stroke(sheet, rest, WHITE, self.REST))
+        self.draw_ahead(image, place, mile, .45, .47)
         self.route(layer, place(today.piece(0, mile)), *self.ROUTE)
         start, finish = place(today.at(0)), place(today.at(today.length))
         self.dot(layer, start, self.DOTS["start"], WHITE)
         self.dot(layer, finish, self.DOTS["finish"], GOLD)
-        for callout in self.callouts:
-            marked = ease((seconds - callout.first) / .4)
-            if marked:
-                self.dot(layer, place(today.at(callout.mile)), self.DOTS["callout"], WHITE, shown=marked)
+        self.mark_callouts(layer, place, seconds)
         self.dot(layer, place(today.at(mile)), self.DOTS["moving"], ORANGE, WHITE)
         if shown:
             layer = Image.alpha_composite(layer, self._strip(mile, shown))
@@ -329,8 +354,7 @@ class Follow(Map):
         feet = np.interp(mile, ride.strip_miles, ride.strip) * FEET
         words += [(f"Mile {mile:.1f}   |   {round(feet, -1):,.0f} ft", LABEL, self.READOUT, WHITE, shown)]
         self.write(image, words + self.heading_words(seconds))
-        for callout in self.callouts:
-            callout.draw(image, place(today.at(callout.mile)), seconds)
+        self.draw_callouts(image, place, seconds)
         return image.convert("RGB")
 
     def panel_shown(self, seconds):
