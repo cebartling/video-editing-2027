@@ -60,7 +60,7 @@ These are short scripts, not libraries.
 - **Beat tracker and song editor:** follows a drifting tempo, finds matching beats and joins them. They are in [tools/song-edit](../tools/song-edit/README.md).
 - **Map renderer:** relief, labels, the moving dot, the elevation profile, and callouts that hold photos or video. It is in [tools/maps](../tools/maps/README.md).
 - **3D descent renderer:** a moving camera over a hillside, drawn from lidar heights. See [how it works](how-the-3d-descent-works.md).
-- **Clip renderer and assembler:** cut to exact frame counts, then join with dissolves and music. The upright version is in [tools/vertical-video](../tools/vertical-video/README.md).
+- **Clip renderer and assembler:** cut to exact frame counts, then join with dissolves and music. It is in [tools/ride-video](../tools/ride-video/README.md), which makes the widescreen and the upright video, and checks a finished one.
 - **Helmet tracker:** follows the rider by color for vertical crops.
 
 ## Data and services

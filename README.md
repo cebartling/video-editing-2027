@@ -7,7 +7,7 @@ Video editing tools and experiments. Each tool lives in its own folder under `to
 - [maps](tools/maps/README.md): draws animated maps of a ride, and a 3D view of a steep descent
 - [storyboard-viewer](tools/storyboard-viewer/README.md): a Mac app to play a storyboard and say what you like
 - [song-edit](tools/song-edit/README.md): finds the beats of a song, and cuts and joins songs into one soundtrack
-- [vertical-video](tools/vertical-video/README.md): makes the upright video for Reels from a shot list, a song and maps
+- [ride-video](tools/ride-video/README.md): makes the widescreen video for YouTube and the upright one for Reels, from a shot list, a song and maps
 
 Run `just` to list the commands, and `just check` to test everything.
 

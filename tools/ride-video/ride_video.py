@@ -2,15 +2,16 @@
 # requires-python = ">=3.12"
 # dependencies = ["pillow"]
 # ///
-"""Make an upright 1080x1920 video from a shot list, a finished song and finished maps.
+"""Make an upright or widescreen video from a shot list, a finished song and finished maps.
 
-usage: vertical_video.py sheet SETTINGS OUT.jpg    three frames of every shot, to check crops and words
-       vertical_video.py cover SETTINGS OUT.jpg
-       vertical_video.py video SETTINGS OUT.mp4
+usage: ride_video.py sheet SETTINGS OUT.jpg    three frames of every shot, to check crops and words
+       ride_video.py cover SETTINGS OUT.jpg
+       ride_video.py video SETTINGS OUT.mp4 [--width 3840]
 
 SETTINGS is a JSON file kept with the ride; source paths in it are relative to it. Each shot becomes a
 file in a folder beside it. Shots whose settings have not changed are kept. Sources are only read.
 """
+import argparse
 import hashlib
 import json
 import subprocess
@@ -22,23 +23,21 @@ from pathlib import Path
 
 from PIL import Image
 
+import layouts
 import pictures
-from pictures import HEIGHT, SIZE, WIDTH, WordsError, ease
+from layouts import LayoutError
+from pictures import WordsError, ease
 
 FRAME_RATE = "24000/1001"
 FRAMES_PER_SECOND = 24000 / 1001
 HANDLE = 6  # extra frames on each side of a cut, so a dissolve lasts twice this long
-FADE_OUT = 1.2
 SLOWED = .8  # drone and phone clips record about 30 frames a second; each frame is used once
-SHEET = 225, 400
-SHEET_COLUMNS = 12
 CLIPS, SLOW_CLIPS = ("gopro", "drone", "phone"), ("drone", "phone")
 KINDS = (*CLIPS, "photo", "card", "map")
-KEYS = {"id", "kind", "source", "start", "center", "beats", "seconds", "caption", "style", "top", "zoom",
-        "backdrop", "backdrop_center"}
+KEYS = {"id", "kind", "source", "start", "center", "middle", "show", "beats", "seconds", "dissolve", "title",
+        "caption", "style", "top", "zoom", "backdrop", "backdrop_center", "blur"}
 BT709 = ["-color_range", "tv", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
 PRORES = ["-c:v", "prores_ks", "-profile:v", "3", *BT709]
-RAW = ["-f", "rawvideo", "-s", f"{WIDTH}x{HEIGHT}", "-r", FRAME_RATE]
 TO_VIDEO = "scale=out_color_matrix=bt709:out_range=tv,format=yuv422p10le"
 FROM_HDR = ("zscale=t=linear:npl=170:p=bt709,format=gbrpf32le,tonemap=hable:desat=0,"
             "zscale=t=bt709:m=bt709:r=tv,format=yuv422p10le,")
@@ -51,39 +50,41 @@ class VideoError(Exception):
 @dataclass
 class Shot:
     settings: dict
+    layout: layouts.Tall
     source: Path
     backdrop: Path | None
     before: int  # frames added for the dissolve from the shot before
     frames: int  # with the added frames at both ends
-    title: list | None
+    first: bool
 
     def __post_init__(self):
         self.label = f"shot {self.settings['id']}"
         self.kind = self.settings["kind"]
+        self.title = self.settings.get("title")
 
     def words(self):
         """The title or caption as a clear picture, or nothing."""
         try:
             if self.title:
-                return pictures.title(self.title)
+                return self.layout.title(self.title)
             if self.settings.get("caption"):
-                return pictures.caption(self.settings["caption"], self.settings.get("style", "plain"),
-                                        self.settings.get("top"))
+                return self.layout.caption(self.kind, self.settings["caption"], self.settings.get("style", "plain"),
+                                           self.settings.get("top"))
         except WordsError as error:
             raise VideoError(f"{self.label}: {error}") from error
         return None
 
     def shown(self, frame):
         """How much the words show, from 0 to 1."""
-        appear, over, leave, gone = (.05, .3, .6, .3) if self.title else (.35, .4, .7, .4)
+        appear, over, leave, gone = self.layout.times(self.kind, bool(self.title), self.first)
         second, last = frame / FRAMES_PER_SECOND, self.frames / FRAMES_PER_SECOND
         return ease((second - appear) / over) * (1 - ease((second - (last - leave)) / gone))
 
     def digest(self):
         """A short name that changes when a setting, a source or this program does."""
         files = [path for path in (self.source, self.backdrop) if path]
-        code = [Path(__file__), Path(pictures.__file__), Path(sys.modules["drawing"].__file__)]
-        key = [self.settings, self.before, self.frames, self.title,
+        code = [Path(__file__), *(Path(module.__file__) for module in (layouts, pictures, sys.modules["drawing"]))]
+        key = [self.settings, self.layout.name, self.layout.size, self.before, self.frames, self.first,
                [(str(path.resolve()), path.stat().st_mtime_ns) for path in files],
                [hashlib.sha256(path.read_bytes()).hexdigest() for path in code]]
         return hashlib.sha256(json.dumps(key).encode()).hexdigest()[:12]
@@ -144,6 +145,13 @@ def read_settings(path):
     return path.parent, settings
 
 
+def read_layout(settings, width=None):
+    try:
+        return layouts.layout(settings.get("layout", "tall"), width)
+    except LayoutError as error:
+        raise VideoError(str(error)) from error
+
+
 def existing(folder, name, label):
     path = folder / name
     if not path.is_file():
@@ -151,7 +159,7 @@ def existing(folder, name, label):
     return path
 
 
-def read_shots(folder, settings, song):
+def read_shots(folder, settings, song, layout):
     """Every shot, checked, and the frame each one starts on."""
     listed, seen = settings["shots"], set()
     for number, shot in enumerate(listed, 1):
@@ -170,29 +178,36 @@ def read_shots(folder, settings, song):
             raise VideoError(f"{label}: a card needs a backdrop")
         if shot.get("zoom", "in") not in ("in", "out"):
             raise VideoError(f"{label}: zoom is in or out")
+        if not 0 < shot.get("show", 1) <= 1:
+            raise VideoError(f"{label}: show must be more than 0 and at most 1")
 
     beats = settings["music"].get("beats", [])
     if isinstance(beats, str):
         beats = json.loads(existing(folder, beats, "music").read_text())["beats"]
     frames = cuts(listed, beats, duration(song))
+    if settings.get("title"):
+        listed = [{"title": settings["title"]} | listed[0], *listed[1:]]
+    dissolves = [False, *(shot.get("dissolve", True) for shot in listed[1:]), False]
     shots = []
     for number, shot in enumerate(listed):
         label = f"shot {shot['id']}"
-        before, after = (HANDLE if number else 0), (HANDLE if number < len(listed) - 1 else 0)
-        shots.append(Shot(shot, existing(folder, shot["source"], label),
+        before, after = (HANDLE if dissolve else 0 for dissolve in dissolves[number:number + 2])
+        shots.append(Shot(shot, layout, existing(folder, shot["source"].replace("{width}", str(layout.size[0])), label),
                           existing(folder, shot["backdrop"], label) if "backdrop" in shot else None,
                           before, before + frames[number + 1] - frames[number] + after,
-                          settings.get("title") if number == 0 else None))
+                          number == 0))
         shots[-1].words()  # finds words that do not fit before anything is rendered
     return shots, frames
 
 
-def make_video(settings_path, out):
+def make_video(settings_path, out, width=None):
     """Write the video and return its length in frames."""
     folder, settings = read_settings(settings_path)
+    layout = read_layout(settings, width)
     song = existing(folder, settings["music"]["file"], "music")
-    shots, frames = read_shots(folder, settings, song)
-    segments = folder / f"{Path(settings_path).stem}-segments"
+    shots, frames = read_shots(folder, settings, song, layout)
+    size = "" if layout.scale == 1 else f"-{layout.size[0]}"
+    segments = folder / f"{Path(settings_path).stem}-segments{size}"
     segments.mkdir(exist_ok=True)
 
     wanted = [segments / f"{shot.digest()}.mov" for shot in shots]
@@ -202,7 +217,7 @@ def make_video(settings_path, out):
         list(pool.map(lambda job: render(*job), missing))
     print(f"{len(missing)} of {len(shots)} shots made")
 
-    join(wanted, frames, song, Path(out))
+    join(shots, wanted, frames, song, Path(out))
     for old in set(segments.glob("*.mov")) - set(wanted):
         old.unlink()
     return frames[-1]
@@ -212,13 +227,14 @@ def render(shot, target):
     """Write one shot as a file of exactly the right length, or nothing."""
     unfinished = target.with_suffix(".partial.mov")
     words = shot.words()
+    raw = ["-f", "rawvideo", "-s", "{}x{}".format(*shot.layout.size), "-r", FRAME_RATE]
     if shot.kind in ("photo", "card"):
-        command = [*RAW, "-pix_fmt", "rgb24", "-i", "-", "-vf", TO_VIDEO]
+        command = [*raw, "-pix_fmt", "rgb24", "-i", "-", "-vf", TO_VIDEO]
         images = still_frames(shot, words)
     else:
         command, look = moving(shot)
         if words:
-            command += [*RAW, "-pix_fmt", "rgba", "-i", "-", "-filter_complex",
+            command += [*raw, "-pix_fmt", "rgba", "-i", "-", "-filter_complex",
                         f"[0:v]{look}[shot];[shot][1:v]overlay=format=yuv422p10,format=yuv422p10le"]
             images = (pictures.faded(words, shot.shown(frame)).tobytes() for frame in range(shot.frames))
         else:
@@ -237,9 +253,9 @@ def render(shot, target):
 def moving(shot):
     """How ffmpeg reads and crops a clip or a map. A map holds its last picture through the dissolves."""
     if shot.kind == "map":
-        size = probe(shot.source, "stream=width,height")
-        if size != f"{WIDTH},{HEIGHT}":
-            raise VideoError(f"{shot.label}: {shot.source.name} is {size.replace(',', 'x')}, not {WIDTH}x{HEIGHT}")
+        size, needed = probe(shot.source, "stream=width,height").replace(",", "x"), "{}x{}".format(*shot.layout.size)
+        if size != needed:
+            raise VideoError(f"{shot.label}: {shot.source.name} is {size}, not {needed}")
         return ["-i", str(shot.source)], f"setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop={2 * HANDLE},{TO_VIDEO}"
     start, _ = clip_time(shot, 0)
     clock = f"setpts=N/({FRAME_RATE})/TB" if shot.kind in SLOW_CLIPS else f"setpts=PTS-STARTPTS,fps={FRAME_RATE}"
@@ -267,20 +283,27 @@ def center_formula(shot):
 
 
 def crop(shot, center):
-    """A full-height upright slice, as large as the finished picture. HDR clips become ordinary ones."""
+    """The part of a clip to show, as large as the finished picture. HDR clips become ordinary ones."""
     hdr = probe(shot.source, "stream=color_transfer") in ("arib-std-b67", "smpte2084")
-    return (f"{FROM_HDR if hdr else ''}crop=w='trunc(ih*9/16/2)*2':h=ih:"
-            f"x='min(max(({center})*iw-ow/2,0),iw-ow)':y=0,scale={WIDTH}:{HEIGHT}:flags=lanczos:"
+    (across, down), show = shot.layout.shape, shot.settings.get("show", 1)
+    return (f"{FROM_HDR if hdr else ''}crop=w='trunc(min(iw,ih*{across}/{down})*{show}/2)*2':"
+            f"h='trunc(min(ih,iw*{down}/{across})*{show}/2)*2':"
+            f"x='min(max(({center})*iw-ow/2,0),iw-ow)':"
+            f"y='min(max({shot.settings.get('middle', .5)}*ih-oh/2,0),ih-oh)',"
+            "scale={}:{}:flags=lanczos:".format(*shot.layout.size) +
             "in_color_matrix=bt709:out_color_matrix=bt709:out_range=tv,setsar=1,format=yuv422p10le")
 
 
 def still_drawing(shot):
     """A function that draws the photo or card, zoomed from 0 to 1."""
-    photo = pictures.open_photo(shot.source)
+    photo, settings, size = pictures.open_photo(shot.source), shot.settings, shot.layout.size
     if shot.kind == "card":
-        return pictures.Card(photo, pictures.open_photo(shot.backdrop), shot.settings.get("backdrop_center", .5),
-                             bool(shot.settings.get("caption"))).draw
-    return lambda zoomed: pictures.crop_photo(photo, shot.settings.get("center", .5), zoomed)
+        backdrop = pictures.open_photo(shot.backdrop)
+        backdrop = pictures.blurred(backdrop, size) if settings.get("blur") else \
+            pictures.crop_photo(backdrop, size, settings.get("backdrop_center", .5))
+        return pictures.Card(photo, backdrop, shot.layout.card(photo, bool(settings.get("caption")))).draw
+    return lambda zoomed: pictures.crop_photo(photo, size, settings.get("center", .5), settings.get("middle", .5),
+                                              settings.get("show", shot.layout.photo_show), zoomed)
 
 
 def still_frame(shot, draw, words, frame):
@@ -303,25 +326,29 @@ def with_words(image, words, shown=1):
     return image.convert("RGB")
 
 
-def join(segments, frames, song, out):
+def join(shots, segments, frames, song, out):
     """Join the shots with dissolves centered on the cuts, add the song and fade both out."""
-    end = frames[-1] / FRAMES_PER_SECOND
-    fade = f"t=out:st={max(end - FADE_OUT, 0):.3f}:d={FADE_OUT}"
-    graph = [f"[{number}:v]settb=1/24000,setpts=N*1001,fps={FRAME_RATE},format=yuv422p10le[s{number}]"
-             for number in range(len(segments))]
+    layout, end = shots[0].layout, frames[-1] / FRAMES_PER_SECOND
+    fade = f"t=out:st={max(end - layout.fade_out, 0):.3f}:d={layout.fade_out}"
+    clock = f"settb=1/24000,setpts=N*1001,fps={FRAME_RATE}"
+    graph = [f"[{number}:v]{clock},format=yuv422p10le[s{number}]" for number in range(len(segments))]
     joined = "s0"
     for number in range(1, len(segments)):
-        graph.append(f"[{joined}][s{number}]xfade=transition=fade:duration={2 * HANDLE / FRAMES_PER_SECOND:.6f}:"
-                     f"offset={(frames[number] - HANDLE) / FRAMES_PER_SECOND:.6f}[x{number}]")
+        if shots[number].before:
+            how = (f"xfade=transition=fade:duration={2 * HANDLE / FRAMES_PER_SECOND:.6f}:"
+                   f"offset={(frames[number] - HANDLE) / FRAMES_PER_SECOND:.6f}")
+        else:
+            how = f"concat,{clock}"
+        graph.append(f"[{joined}][s{number}]{how}[x{number}]")
         joined = f"x{number}"
-    graph += [f"[{joined}]fade={fade},format=yuv420p[v]", f"[{len(segments)}:a]afade={fade}[a]"]
+    fade_in = f"fade=t=in:d={layout.fade_in}," if layout.fade_in else ""
+    graph += [f"[{joined}]{fade_in}fade={fade},format={layout.pixels}[v]", f"[{len(segments)}:a]afade={fade}[a]"]
 
     unfinished = out.with_name(f"{out.stem}.partial.mp4")
     inputs = [part for path in [*segments, song] for part in ("-i", str(path))]
     run_ffmpeg("joining", [
         "ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(graph), "-map", "[v]", "-map", "[a]",
-        "-map_metadata", "-1", "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-maxrate", "25M",
-        "-bufsize", "50M", "-profile:v", "high", *BT709, "-c:a", "aac", "-b:a", "256k", "-ar", "48000",
+        "-map_metadata", "-1", *layout.encoder, *BT709, "-c:a", "aac", "-b:a", "256k", "-ar", "48000",
         "-t", f"{end:.6f}", "-movflags", "+faststart", str(unfinished)])
     made = count_frames(unfinished)
     if made != frames[-1]:
@@ -332,29 +359,32 @@ def join(segments, frames, song, out):
 
 def make_cover(settings_path, out):
     folder, settings = read_settings(settings_path)
-    cover = settings.get("cover")
+    layout, cover = read_layout(settings), settings.get("cover")
     if not cover:
         raise VideoError("cover is missing")
     photo = pictures.open_photo(existing(folder, cover["source"], "cover"))
     try:
-        words = pictures.title(cover.get("title", settings.get("title", [])))
+        words = layout.title(cover.get("title", settings.get("title", [])))
     except WordsError as error:
         raise VideoError(f"cover: {error}") from error
-    with_words(pictures.crop_photo(photo, cover.get("center", .5)), words).save(out, quality=93)
+    picture = pictures.crop_photo(photo, layout.size, *(cover.get(key, usual) for key, usual in
+                                                        (("center", .5), ("middle", .5), ("show", 1))))
+    with_words(picture, words).save(out, quality=93)
 
 
 def make_sheet(settings_path, out):
     """The start, middle and end of every shot, with its words, in rows from left to right."""
     folder, settings = read_settings(settings_path)
-    shots, _ = read_shots(folder, settings, existing(folder, settings["music"]["file"], "music"))
+    layout = read_layout(settings)
+    shots, _ = read_shots(folder, settings, existing(folder, settings["music"]["file"], "music"), layout)
     jobs = [(shot, frame) for shot in shots
             for frame in (shot.before, shot.frames // 2, shot.frames - 1 - HANDLE)]
+    (width, height), columns = layout.sheet, min(layout.sheet_columns, len(jobs))
     with ThreadPoolExecutor(3) as pool:
-        images = list(pool.map(lambda job: single_frame(*job).resize(SHEET, Image.LANCZOS), jobs))
-    columns = min(SHEET_COLUMNS, len(images))
-    sheet = Image.new("RGB", (columns * SHEET[0], -(-len(images) // columns) * SHEET[1]))
+        images = list(pool.map(lambda job: single_frame(*job).resize(layout.sheet, Image.LANCZOS), jobs))
+    sheet = Image.new("RGB", (columns * width, -(-len(images) // columns) * height))
     for number, image in enumerate(images):
-        sheet.paste(image, (number % columns * SHEET[0], number // columns * SHEET[1]))
+        sheet.paste(image, (number % columns * width, number // columns * height))
     sheet.save(out, quality=88)
 
 
@@ -373,7 +403,7 @@ def single_frame(shot, frame):
                                       "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
         if not raw:
             raise VideoError(f"{shot.label}: {shot.source.name} has nothing at {start:.1f} seconds")
-        image = Image.frombytes("RGB", SIZE, raw)
+        image = Image.frombytes("RGB", shot.layout.size, raw)
     return with_words(image, shot.words())
 
 
@@ -415,13 +445,24 @@ def duration(song):
     return float(probe(song, "format=duration"))
 
 
-COMMANDS = {"sheet": make_sheet, "cover": make_cover, "video": make_video}
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", choices=("sheet", "cover", "video"))
+    parser.add_argument("settings", type=Path)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--width", type=int, help="3840 for a 4K widescreen video")
+    given = parser.parse_args()
+    if given.command == "video":
+        make_video(given.settings, given.out, given.width)
+    elif given.width:
+        parser.error("--width is only for video")
+    else:
+        {"sheet": make_sheet, "cover": make_cover}[given.command](given.settings, given.out)
+    print(given.out)
+
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4 or sys.argv[1] not in COMMANDS:
-        sys.exit(__doc__)
     try:
-        COMMANDS[sys.argv[1]](sys.argv[2], sys.argv[3])
+        main()
     except VideoError as error:
         sys.exit(f"error: {error}")
-    print(sys.argv[3])

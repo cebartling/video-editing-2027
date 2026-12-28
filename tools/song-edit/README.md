@@ -58,7 +58,7 @@ Each song's `start` lands exactly where the song before it ends. A place in a so
 - For a song that stops just before the next one, use `"tail": 0` and a short `fade_out`.
 - Jumps are made just before the beat, so the beat keeps its attack. If the section is an exact copy, as in music made from loops, the waves are lined up too.
 
-`mix.json` holds the length, every beat, and where each song plays. [vertical-video](../vertical-video/README.md) can read its beats.
+`mix.json` holds the length, every beat, and where each song plays. [ride-video](../ride-video/README.md) can read its beats.
 
 ## Code
 

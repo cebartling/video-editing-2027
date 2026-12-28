@@ -1,6 +1,6 @@
 # Design: from ride folder to finished video
 
-**Status:** Draft. The [storyboard viewer](../tools/storyboard-viewer/README.md), the [maps](../tools/maps/README.md), the [song edits](../tools/song-edit/README.md) and the [vertical video](../tools/vertical-video/README.md) are built. The rest is not approved yet.
+**Status:** Draft. The [storyboard viewer](../tools/storyboard-viewer/README.md), the [maps](../tools/maps/README.md), the [song edits](../tools/song-edit/README.md) and the [widescreen and vertical videos](../tools/ride-video/README.md) are built. The rest is not approved yet.
 
 This describes a tool that does what the scripts for five trip videos did, without rewriting them for each ride. The reasons are in [the trip reflection](trip-reflection.md) and [decisions](decisions/README.md). Points marked **Proposed** are suggestions that nobody has agreed to yet.
 
@@ -81,9 +81,9 @@ These three types are built, in [tools/maps](../tools/maps/README.md). The setti
 
 **The vertical version** has its maps, which use the same settings with a second layout: their own views, timing and callouts.
 
-## The vertical video
+## The widescreen and vertical videos
 
-This is built, in [tools/vertical-video](../tools/vertical-video/README.md). It has its own shorter shot list, crops, captions, title and cover. Its settings file differs from `shots.json` above: it holds only the vertical shots, with the song's beats in the same file. It uses finished maps and a finished song.
+Both are built, in [tools/ride-video](../tools/ride-video/README.md). One tool makes them, with a layout for each shape. The vertical video has its own shorter shot list, crops, captions, title and cover, so each video has its own settings file. That file differs from `shots.json` above: it also says where the song and its beats are. The tool uses finished maps and a finished song.
 
 ## The music
 
@@ -101,6 +101,8 @@ This is built, in [tools/song-edit](../tools/song-edit/README.md). It finds the 
 | `preview` | Renders the 1080p version |
 | `final` | Renders 4K, with nothing else running |
 | `check` | Runs the automatic checks |
+
+`preview`, `final` and part of `check` are built, in [tools/ride-video](../tools/ride-video/README.md).
 
 A shot is rendered again only if its settings, source or shared style changed.
 
@@ -200,7 +202,7 @@ This keeps a record of what was asked for and leaves one writer for each file.
 **Proposed.** Each step is useful without the next one.
 
 1. **Viewer.** Start with the shots of one finished day, then use it for real on the complete trip video.
-2. **Shot list and rendering.** Rebuild one finished day from settings files and compare it with the published version.
+2. **Shot list and rendering.** Rebuild one finished day from settings files and compare it with the published version. Done for two finished videos.
 3. **Maps from settings.** Rebuild two different days with the same code. Done for Days 4 and 5.
 4. **Vertical version.** Done, with its own settings file. Checked by rebuilding two finished videos.
 5. **Reviewing moments** in the same viewer.
