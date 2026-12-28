@@ -6,6 +6,7 @@ Needs [uv](https://docs.astral.sh/uv/) and ffmpeg on a Mac. The ffmpeg must have
 
 ```sh
 uv run ride_video.py sheet wide.json sheet.jpg                 # three frames of every shot: check crops and words
+uv run follow.py vertical.json ridge                           # follow a red helmet through the shot called ridge
 uv run ride_video.py cover vertical.json cover.jpg
 uv run ride_video.py video wide.json preview.mp4               # takes about half as long as the video lasts
 uv run ride_video.py video wide.json final.mp4 --width 3840    # 4K
@@ -69,7 +70,7 @@ The song is not edited here. Cut and mix it first, with [song-edit](../song-edit
 | `map` | A video from [maps](../maps/README.md), used as it is. It must be exactly the size of the finished video |
 
 - `start` is seconds into the clip.
-- `center` is where the crop looks: 0 is the left edge, 1 is the right, and 0.5 is usual. To follow someone in a clip, give seconds into the shot and centers: `[[0, 0.4], [2, 0.55]]`.
+- `center` is where the crop looks: 0 is the left edge, 1 is the right, and 0.5 is usual. To follow someone in a clip, give seconds into the shot and centers: `[[0, 0.4], [2, 0.55]]`. [`follow.py`](#following-a-rider) can find them.
 - `middle` is the same from top to bottom.
 - `show` is how much of the largest possible crop to show, from 0 to 1. Use it with `center` and `middle` to come closer, or to hide a helmet visor at the edge. It is 1, except for widescreen photos, where it is 0.97.
 - `zoom` is `in` or `out`, for photos and cards.
@@ -85,6 +86,24 @@ The song is not edited here. Cut and mix it first, with [song-edit](../song-edit
 - `top` moves a caption, in pixels from the top of the picture. Use it to keep words off a face.
 - `title` is shown on the first shot. Any shot can have its own `title` instead. Each line can have a `color` of `white` or `yellow`, a `font` of `heading` or `label`, and `left` to line it up on the left instead of the middle. In a widescreen title, a first line on the left gets an orange line under it.
 - `cover` uses the same title, unless it has its own `title`.
+
+## Following a rider
+
+An upright crop shows less than a third of a widescreen clip, so a rider soon leaves it. `follow.py` finds a red helmet in every frame of a shot, and prints a `center` that moves smoothly with it:
+
+```
+"center": [[0.0, 0.5226], [0.25, 0.5267], [0.501, 0.53]],
+found the helmet in 100% of the frames, at most 1.0% of the picture from this path
+```
+
+1. Give the shot its `start` and length first, because only that part is searched.
+2. Paste the `center` into the shot. The settings are not changed for you.
+3. Look at the crop with `sheet`. If you change the start or length, run it again.
+
+- **It only knows red.** It was made for drone shots with one red helmet in front of green and gray. Anything else that is red can fool it, such as rocks, a jersey or a car. Phone clips in HDR may look too pale.
+- It ignores the lowest 30% of the picture, and stays with the helmet it found first.
+- It stops if fewer than half of the frames show a helmet. Then write the `center` by hand.
+- The path is one gentle curve, so it suits shots of a few seconds. A large distance in the last line means that the rider moved in a way it could not follow.
 
 ## Checks
 
@@ -104,6 +123,7 @@ It cannot tell whether a video is good. Watch it as well.
 | `ride_video.py` | The settings, lengths, crops, joining and commands |
 | `layouts.py` | What differs between widescreen and upright |
 | `pictures.py` | Photos, cards and words |
+| `follow.py` | Following a red helmet |
 | `check.py` | The checks |
 
 The colors, fonts and shadows come from [`drawing.py`](../maps/drawing.py) in the maps tool, so words look the same on both.

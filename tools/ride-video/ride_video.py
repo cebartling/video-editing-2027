@@ -258,9 +258,13 @@ def moving(shot):
             raise VideoError(f"{shot.label}: {shot.source.name} is {size}, not {needed}")
         return ["-i", str(shot.source)], f"setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop={2 * HANDLE},{TO_VIDEO}"
     start, _ = clip_time(shot, 0)
-    clock = f"setpts=N/({FRAME_RATE})/TB" if shot.kind in SLOW_CLIPS else f"setpts=PTS-STARTPTS,fps={FRAME_RATE}"
     return ["-hwaccel", "videotoolbox", "-ss", f"{start:.4f}", "-i", str(shot.source)], \
-        f"{clock},{crop(shot, center_formula(shot))}"
+        f"{clock(shot)},{crop(shot, center_formula(shot))}"
+
+
+def clock(shot):
+    """How ffmpeg turns the frames of a clip into the frames of the shot."""
+    return f"setpts=N/({FRAME_RATE})/TB" if shot.kind in SLOW_CLIPS else f"setpts=PTS-STARTPTS,fps={FRAME_RATE}"
 
 
 def clip_time(shot, frame):

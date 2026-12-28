@@ -4,4 +4,4 @@ default:
 
 # Run the test suite (needs ffmpeg and uv)
 test:
-    uv run --no-project --with pillow python -m unittest
+    uv run --no-project --with numpy --with pillow python -m unittest

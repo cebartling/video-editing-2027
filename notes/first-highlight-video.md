@@ -54,7 +54,7 @@ The tempo tag in the music file was right, but the strongest onsets fell on the 
 ## Vertical version
 
 - 45 seconds at 1080×1920, made from the originals rather than the finished video. Two-bar clips, about 3 seconds each.
-- **Drone shots:** follow the rider. Finding the red helmet by color and fitting a smooth curve to its position kept the crop within about 1% of the frame. This depends on a distinctive helmet color; a general tool would need Vision or similar.
+- **Drone shots:** follow the rider. Finding the red helmet by color and fitting a smooth curve to its position kept the crop within about 1% of the frame. This depends on a distinctive helmet color; a general tool would need Vision or similar. It is now [`follow.py`](../tools/ride-video/README.md#following-a-rider).
 - **GoPro shots:** a fixed crop near the center works, since the handlebars and trail stay there.
 - Text needs its own layout. A title sized for 16:9 does not fit.
 
