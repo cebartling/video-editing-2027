@@ -8,6 +8,7 @@ Needs [uv](https://docs.astral.sh/uv/) and ffmpeg on a Mac.
 uv run survey.py measure survey/survey.json    # about 10 seconds: report.md, measurements.json and route.gpx
 uv run survey.py sheets survey/survey.json     # about a minute for an hour of clips: contact sheets, with the time and mile of each picture
 uv run survey.py clips survey/survey.json 448:24 0019:1:30    # a closer look at the moments you might use
+uv run survey.py moments survey/survey.json    # suggests clips for the video, and keeps a log of what was decided
 ```
 
 **Keep the settings and the results with the ride, not in this repository.** `route.gpx` and the photos show where you were. The report has no coordinates, but it has times, and place names if you ask for them.
@@ -106,6 +107,30 @@ After the contact sheets, make a list of the moments that look good. `clips` sho
 - They are shown in the order given, 30 to a sheet, in `sheets/clips-1.jpg` and so on. The next run replaces them. Forty moments take about 25 seconds.
 - The speed comes from the bike computer, at the time the clip gives. It is 0 while the computer was paused, and can be wrong for a drone or phone whose clock is off by more than a few seconds.
 
+## Suggesting moments
+
+`moments` suggests about 60 five-second GoPro clips, and every suspected crash. It does not look for the best seconds. It spreads clips evenly over the time the bike was moving, because on a good ride most of that is worth using. It needs a ride file.
+
+**This is not proven yet.** On the ride it was designed with, all 10 suggestions from recordings marked in advance were in stretches the rider liked. It still needs a test on another ride.
+
+1. Run `moments`. It writes the log, `moments.json`, and stills of every clip nobody has checked, in `sheets/moments-1.jpg` and so on.
+2. Look at the stills, or let the agent do it. In the log, set `checked` to true, and give the clip a `title` and a `type`: action, scenery, people or story. Reject a clip with a motor vehicle, a hidden trail or a hose across the picture: set `status` to `rejected`, `decided_by` to `agent`, and say why in `note`.
+3. Run `moments` again. Each rejected clip is replaced by another from the same part of the ride. Repeat until the stills look right. If a part has nothing better, keep the clip and say so in `note`.
+4. Make the clips, and open them in the [storyboard viewer](../storyboard-viewer/README.md):
+
+   ```sh
+   uv run ../storyboard-prep/storyboard_prep.py survey/moments-plan.json survey/moments
+   just viewer::open /full/path/to/survey/moments    # from the top of the repository
+   ```
+
+5. Like or don't like each clip, then run `moments` again to put the answers in the log. Repeat step 4 to see the replacements.
+
+- A clip with a decision is never suggested again, changed or removed. Moments you add to the log yourself count too, with `source` set to `user`.
+- A suspected crash is any hit of 4 g or more, with the 4 seconds before it and the 6 after. Most are false alarms, such as someone handling the bike, but only the user can reject one.
+- Three stills can miss something that passes quickly, so watch each clip before using it.
+- Look at **What was recorded when** in the report first. If the camera missed an important part of the day, start from an outline, because these clips cannot show it.
+- Drone clips, phone clips and photos are not suggested yet.
+
 ## Code
 
 | File | Holds |
@@ -116,6 +141,7 @@ After the contact sheets, make a list of the moments that look good. `clips` sho
 | `camera.py` | Clip times, the clock and hits |
 | `gpmf.py` | Reads the GoPro's telemetry |
 | `dji.py` | Reads the drone's flight data |
+| `moments.py` | The moment log: what to suggest, and what was decided |
 | `sheets.py` | Contact sheets and previews |
 
 `just test` runs the tests.

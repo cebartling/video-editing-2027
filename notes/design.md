@@ -189,7 +189,7 @@ The same screen, with a different list. Each suggested moment plays as a short l
 
 - Moments from the same place are grouped, so the creator picks one instead of judging near-copies.
 - Suspected crashes come first and are never hidden.
-- How moments are suggested is still open in [#2](https://github.com/cebartling/video-editing-2027/issues/2). This screen works either way.
+- The [ride survey](../tools/ride-survey/README.md#suggesting-moments) suggests the moments, and the viewer already plays them. It cannot adjust the start and end or group moments by place yet. Whether the suggestions are good enough is still untested, in [#2](https://github.com/cebartling/video-editing-2027/issues/2).
 
 ## What the viewer writes
 

@@ -7,11 +7,13 @@
 usage: survey.py measure SETTINGS
        survey.py sheets SETTINGS [--every SECONDS]
        survey.py clips SETTINGS 448:24 0019:1:30 ...
+       survey.py moments SETTINGS
 
 SETTINGS is a JSON file in a folder of its own, kept with the ride. The results go beside it. measure
 writes report.md, measurements.json and route.gpx, and joined.png if it fills missing stretches. sheets
 makes contact sheets. clips shows a few frames from each moment you might use: the clip, then where it
-starts, in seconds or minutes and seconds. Sources are only read.
+starts, in seconds or minutes and seconds. moments suggests clips for the video, and keeps what was
+decided about them in moments.json. Sources are only read.
 """
 import argparse
 import json
@@ -29,6 +31,7 @@ from PIL import Image
 
 import camera
 import join
+import moments
 import sheets
 from camera import ClockError
 from ride import METERS_PER_DEGREE, METERS_PER_MILE, Ride, SurveyError, read_rides
@@ -515,6 +518,42 @@ def preview_clips(settings_path, moments):
                 "clips", day.folder / "sheets", sheets.PREVIEWS)
 
 
+def suggest_moments(settings_path):
+    """Take in the answers so far, fill the places of rejected clips, and plan the next review."""
+    day = survey(settings_path)
+    if not day.ride:
+        raise SurveyError("moments needs a ride file, to know when the bike was moving")
+    timed = [clip for clip in day.of("gopro") if clip.start is not None]
+    path, answers = day.folder / "moments.json", day.folder / "moments" / "review.json"
+    log = moments.read(path)
+    clips = {clip.path.name: clip for clip in timed}
+    if gone := {moment["recording"] for moment in log} - set(clips):
+        raise SurveyError(f"{path.name} has moments from recordings that are not here: {', '.join(sorted(gone))}")
+    if answers.exists():
+        try:
+            moments.take_answers(log, json.loads(answers.read_text()))
+        except json.JSONDecodeError as error:
+            raise SurveyError(f"cannot read {answers}: {error}") from error
+    log = moments.suggest(log, [(clip, moving(day, clip)) for clip in timed])
+    moments.save(path, log)
+
+    def where(moment):
+        start = clips[moment["recording"]].start + moment["start"]
+        return "  ".join(filter(None, [day.clock_time(start, "%H:%M"), day.mile(start, "mi ")]))
+
+    (day.folder / "moments-plan.json").write_text(json.dumps(moments.plan(log, clips, where), indent=2) + "\n")
+    unseen = [moment for moment in log if not moment["checked"] and moment["status"] != "rejected"]
+    unseen.sort(key=lambda moment: clips[moment["recording"]].start + moment["start"])
+    times = [sheets.preview_times(clips[moment["recording"]], moment["start"]) for moment in unseen]
+    frames = iter(sheets.grab_all([(clips[moment["recording"]], time) for moment, group in zip(unseen, times)
+                                   for time in group], day.folder / "frames"))
+    sheets.draw([([next(frames) for _ in group], f"{moment['id']}  {where(moment)}  {moment['title']}")
+                 for moment, group in zip(unseen, times)], "moments", day.folder / "sheets", sheets.PREVIEWS)
+    counts = {status: sum(moment["status"] == status for moment in log) for status in moments.STATUSES}
+    print(f"{counts['proposed']} to review, {counts['kept']} kept, {counts['rejected']} rejected, "
+          f"{sum(moment['crash'] for moment in log)} suspected crashes")
+
+
 def find_clip(day, name):
     """By its whole name, its end, or a part between underscores, such as a drone clip's number."""
     found = [clip for clip in day.clips if clip.name.endswith(name) or name in clip.name.split("_")]
@@ -548,7 +587,7 @@ def label(day, name, start, second=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("measure", "sheets", "clips"))
+    parser.add_argument("command", choices=("measure", "sheets", "clips", "moments"))
     parser.add_argument("settings", type=Path)
     parser.add_argument("moments", nargs="*", help="for clips: a clip and where to start, like 448:24 or 448:1:30")
     parser.add_argument("--every", type=int, default=10, help="seconds between GoPro frames; 10 unless given")
@@ -559,6 +598,8 @@ def main():
         parser.error("clips needs moments, like 448:24" if given.command == "clips" else "moments are only for clips")
     if given.command == "clips":
         preview_clips(given.settings, given.moments)
+    elif given.command == "moments":
+        suggest_moments(given.settings)
     elif given.command == "measure":
         measure(given.settings)
     else:

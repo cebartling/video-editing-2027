@@ -234,6 +234,38 @@ class SurveyTest(unittest.TestCase):
             with self.subTest(moment), self.assertRaisesRegex(SurveyError, message):
                 survey.preview_clips(self.settings(), [moment])
 
+    def test_suggests_moments_and_takes_the_answers_back(self):
+        media = self.root / "ride"
+        media.mkdir()
+        date = datetime.fromtimestamp(START + 60, timezone.utc).isoformat()
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=320x180:r=24:d=30", "-pix_fmt",
+                        "yuv420p", "-metadata", f"creation_time={date}", str(media / "GX010009.MP4")], check=True)
+        settings = self.settings(media=["ride"], camera_fast=0)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            survey.suggest_moments(settings)
+        log = json.loads((self.root / "moments.json").read_text())["moments"]
+        plan = json.loads((self.root / "moments-plan.json").read_text())
+        self.assertGreaterEqual(len(log), 2)
+        self.assertRegex(plan["shots"][0]["clip"]["title"], r"09:01  mi 0\.\d  Riding")
+        self.assertTrue((self.root / "sheets/moments-1.jpg").exists())
+        self.assertIn(f"{len(log)} to review", out.getvalue())
+
+        for moment in log:
+            moment["checked"] = True
+        (self.root / "moments.json").write_text(json.dumps({"moments": log}))
+        (self.root / "moments").mkdir()
+        (self.root / "moments/review.json").write_text(json.dumps(
+            {"shots": {log[0]["id"]: {"note": "", "opinions": {"clip": {"verdict": "like"}}}}}))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            survey.suggest_moments(settings)
+        self.assertEqual(json.loads((self.root / "moments.json").read_text())["moments"][0]["status"], "kept")
+        self.assertIn("1 kept", out.getvalue())
+        self.assertFalse((self.root / "sheets/moments-1.jpg").exists())
+
+    def test_moments_need_a_ride(self):
+        with self.assertRaisesRegex(SurveyError, "needs a ride file"):
+            survey.suggest_moments(self.settings(rides=[]))
+
     def test_says_what_is_wrong(self):
         for change, message in (
             ({"media": ["gone"]}, "gone is not a folder"),
