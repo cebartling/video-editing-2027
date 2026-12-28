@@ -9,6 +9,7 @@ uv run survey.py measure survey/survey.json    # about 10 seconds: report.md, me
 uv run survey.py sheets survey/survey.json     # about a minute for an hour of clips: contact sheets, with the time and mile of each picture
 uv run survey.py clips survey/survey.json 448:24 0019:1:30    # a closer look at the moments you might use
 uv run survey.py moments survey/survey.json    # suggests clips for the video, and keeps a log of what was decided
+uv run survey.py outline survey/survey.json    # checks the story against what was recorded
 ```
 
 **Keep the settings and the results with the ride, not in this repository.** `route.gpx` and the photos show where you were. The report has no coordinates, but it has times, and place names if you ask for them.
@@ -145,6 +146,37 @@ Both tests took the middle of each part, not the bumpiest spot.
 - Look at **What was recorded when** in the report first. If the camera missed an important part of the day, start from an outline, because these clips cannot show it.
 - Drone clips, phone clips and photos are not suggested yet.
 
+## The outline
+
+The outline is the story of the video in parts, agreed before any shots are chosen. The agent writes it and the rider approves it. The tool only checks it, because the parts come from the story: on two finished videos, long stops did not reliably show where the parts began.
+
+1. Read the report and the contact sheets, and ask the rider about the day. What mattered often cannot be seen in the footage.
+2. Write `outline.json`, beside the settings:
+
+   ```json
+   {
+     "title": "The Ridge Loop",
+     "idea": "A long climb into the clouds, and a race home ahead of the rain.",
+     "parts": [
+       { "name": "Early start", "seconds": 15, "when": "before", "see": "Bikes on the car" },
+       { "name": "The route", "seconds": 25, "map": true, "see": "The map draws the whole ride" },
+       { "name": "The climb", "seconds": 45, "miles": [0, 6.5], "see": "Rock steps, then the first views" }
+     ],
+     "said": ["I thought we would never get there."],
+     "questions": ["Did it rain before or after the summit?"]
+   }
+   ```
+
+3. Run `outline`. It writes `outline.md`: the parts, their lengths, and what there is to work with in each one. **To check** lists parts with too little footage, and video, liked clips and suspected crashes that no part covers.
+4. Change `outline.json` until the rider is happy, then set `approved` to the date.
+
+- The `idea` says what the day was about, in a sentence.
+- A part has `miles`, or `when` for `before` or `after` the ride, or neither, for a title. Parts can overlap or be out of order, for an opening shot from later in the day.
+- `map` says that a map tells the part, so it needs no footage.
+- `said` holds the rider's exact words. Never change them.
+- Run `moments` and review its clips first, and the outline also counts the ones that were liked.
+- Something recorded where two parts meet counts in both.
+
 ## Code
 
 | File | Holds |
@@ -156,6 +188,7 @@ Both tests took the middle of each part, not the bumpiest spot.
 | `gpmf.py` | Reads the GoPro's telemetry |
 | `dji.py` | Reads the drone's flight data |
 | `moments.py` | The moment log: what to suggest, and what was decided |
+| `outline.py` | The outline: what each part has to work with, and what is missing |
 | `sheets.py` | Contact sheets and previews |
 
 `just test` runs the tests.

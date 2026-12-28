@@ -8,12 +8,14 @@ usage: survey.py measure SETTINGS
        survey.py sheets SETTINGS [--every SECONDS]
        survey.py clips SETTINGS 448:24 0019:1:30 ...
        survey.py moments SETTINGS
+       survey.py outline SETTINGS
 
 SETTINGS is a JSON file in a folder of its own, kept with the ride. The results go beside it. measure
 writes report.md, measurements.json and route.gpx, and joined.png if it fills missing stretches. sheets
 makes contact sheets. clips shows a few frames from each moment you might use: the clip, then where it
 starts, in seconds or minutes and seconds. moments suggests clips for the video, and keeps what was
-decided about them in moments.json. Sources are only read.
+decided about them in moments.json. outline checks outline.json, the story in parts, against what was
+recorded, and writes outline.md to read and approve. Sources are only read.
 """
 import argparse
 import json
@@ -32,6 +34,7 @@ from PIL import Image
 import camera
 import join
 import moments
+import outline
 import sheets
 from camera import ClockError
 from ride import METERS_PER_DEGREE, METERS_PER_MILE, Ride, SurveyError, read_rides
@@ -554,6 +557,49 @@ def suggest_moments(settings_path):
           f"{sum(moment['crash'] for moment in log)} suspected crashes")
 
 
+def check_outline(settings_path):
+    """Compare the outline with the day, and write it as a page to approve."""
+    day = survey(settings_path)
+    if not day.ride:
+        raise SurveyError("outline needs a ride file, to know what was recorded where")
+    plan = outline.read(day.folder / "outline.json", float(day.ride.miles[-1]))
+    page = outline.page(plan, recorded(day))
+    (day.folder / "outline.md").write_text(page)
+    print(page)
+
+
+def recorded(day):
+    """Every usable second of video, every photo, and the moments that matter, with where each one was."""
+    found = []
+    for clip in day.clips:
+        if clip.start is not None:
+            times = clip.start + np.arange(int(clip.seconds)) + .5
+            if clip.kind == "gopro":
+                times = times[moving(day, clip)]
+            found.append(outline.Source(clip.kind, clip.name, [spot(day, time) for time in times]))
+    found += [outline.Source("photo", photo.name, [spot(day, photo.start)])
+              for photo in day.photos if photo.start is not None]
+    starts = {clip.path.name: clip.start for clip in day.clips}
+    for moment in moments.read(day.folder / "moments.json"):
+        if starts.get(moment["recording"]) is None or moment["status"] == "rejected":
+            continue
+        place = [spot(day, starts[moment["recording"]] + moment["start"])]
+        if moment["status"] == "kept":
+            found.append(outline.Source("kept", moment["id"], place))
+        if moment["crash"]:
+            name = f"{Path(moment['recording']).stem} at {outline.clock(moment['start'])}"
+            found.append(outline.Source("crash", name, place))
+    return found
+
+
+def spot(day, time):
+    """The mile, or before or after the ride. Nothing where the ride was not recorded."""
+    mile = day.ride.mile_at(time)
+    if mile is not None:
+        return mile
+    return "before" if time < day.ride.times[0] else "after" if time > day.ride.times[-1] else None
+
+
 def find_clip(day, name):
     """By its whole name, its end, or a part between underscores, such as a drone clip's number."""
     found = [clip for clip in day.clips if clip.name.endswith(name) or name in clip.name.split("_")]
@@ -587,7 +633,7 @@ def label(day, name, start, second=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("measure", "sheets", "clips", "moments"))
+    parser.add_argument("command", choices=("measure", "sheets", "clips", "moments", "outline"))
     parser.add_argument("settings", type=Path)
     parser.add_argument("moments", nargs="*", help="for clips: a clip and where to start, like 448:24 or 448:1:30")
     parser.add_argument("--every", type=int, default=10, help="seconds between GoPro frames; 10 unless given")
@@ -600,6 +646,8 @@ def main():
         preview_clips(given.settings, given.moments)
     elif given.command == "moments":
         suggest_moments(given.settings)
+    elif given.command == "outline":
+        check_outline(given.settings)
     elif given.command == "measure":
         measure(given.settings)
     else:

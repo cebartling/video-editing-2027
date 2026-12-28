@@ -21,6 +21,8 @@ This describes a tool that does what the scripts for five trip videos did, witho
 | **Tool** (Python) | Measures, renders and checks. Makes no creative choices |
 | **Viewer** (SwiftUI) | Shows the work and records the creator's answers |
 
+The agent writes the outline, and the [ride survey](../tools/ride-survey/README.md#the-outline) checks it: what each part has to work with, and what no part covers. The survey does not draft the parts itself. On two finished videos, the longest stops did not reliably show where the parts of the story began.
+
 The four meet only through files in the ride's working folder. The viewer never renders, and the tool never needs the viewer.
 
 ## The working folder

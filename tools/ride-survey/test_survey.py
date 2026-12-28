@@ -262,6 +262,27 @@ class SurveyTest(unittest.TestCase):
         self.assertIn("1 kept", out.getvalue())
         self.assertFalse((self.root / "sheets/moments-1.jpg").exists())
 
+    def test_checks_an_outline_against_the_day(self):
+        settings = self.settings()
+        (self.root / "outline.json").write_text(json.dumps({"title": "A ride", "idea": "Up.", "parts": [
+            {"name": "All of it", "seconds": 5, "miles": [0, 5]},
+            {"name": "Later", "seconds": 5, "when": "after", "map": True}]}))
+        with contextlib.redirect_stdout(io.StringIO()):
+            survey.suggest_moments(settings)
+            log = json.loads((self.root / "moments.json").read_text())
+            for moment in log["moments"]:
+                moment |= {"status": "kept", "decided_by": "user"}
+            (self.root / "moments.json").write_text(json.dumps(log))
+            survey.check_outline(settings)
+        page = (self.root / "outline.md").read_text()
+
+        self.assertIn("| 1 | All of it | 0:05 | 0-5 |  | 0:05 riding, 0:05 drone, 0:05 phone, 1 photo, 1 liked clip", page)
+        self.assertRegex(page, r"\| 2 \| Later \| 0:05 \| after the ride \|  \| 1 photo, map \|")
+
+    def test_an_outline_needs_a_ride(self):
+        with self.assertRaisesRegex(SurveyError, "outline needs a ride file"):
+            survey.check_outline(self.settings(rides=[]))
+
     def test_moments_need_a_ride(self):
         with self.assertRaisesRegex(SurveyError, "needs a ride file"):
             survey.suggest_moments(self.settings(rides=[]))
