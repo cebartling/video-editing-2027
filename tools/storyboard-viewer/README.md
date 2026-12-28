@@ -2,6 +2,8 @@
 
 A Mac app for reviewing a storyboard before the video is made. It plays the shots in order, like the finished video, and records which ones you like.
 
+![The Storyboard Viewer window: the video, the playback and rating buttons below it, and a strip of shots colored by rating](documentation/images/storyboard-viewer-001.jpg)
+
 ```sh
 just open /full/path/to/storyboard-folder
 ```
