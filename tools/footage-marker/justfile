@@ -1,0 +1,37 @@
+app_name := "FootageMarker"
+app_bundle := "build/Footage Marker.app"
+
+# List available recipes
+default:
+    @just --list
+
+# Run the test suites (needs ffmpeg)
+test:
+    python3 -m unittest
+    swift test
+
+# Make small copies of recordings, ready to mark (give full paths)
+prepare out +recordings:
+    python3 prepare.py {{ quote(out) }} {{ recordings }}
+
+# Build the .app bundle, signed ad hoc for this Mac
+bundle:
+    swift build -c release
+    rm -rf "{{app_bundle}}"
+    mkdir -p "{{app_bundle}}/Contents/MacOS"
+    cp "$(swift build -c release --show-bin-path)/{{app_name}}" "{{app_bundle}}/Contents/MacOS/"
+    cp Resources/Info.plist "{{app_bundle}}/Contents/"
+    codesign --force --sign - "{{app_bundle}}"
+
+# Build the app and open a footage folder in it (give the full path)
+open folder="": bundle
+    open -n "{{app_bundle}}" {{ if folder == "" { "" } else { "--args -folder " + quote(folder) } }}
+
+# Format sources in place
+format:
+    swiftformat Sources Tests Package.swift
+
+# Check formatting and lint without modifying files
+lint:
+    swiftformat Sources Tests Package.swift --lint
+    swiftlint lint --strict Sources Tests Package.swift
