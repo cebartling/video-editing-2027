@@ -212,12 +212,3 @@ Steps 2 and 3 have a clear test: the finished videos already exist, so the new v
 1. How long is too long for a 4K render that runs unattended?
 2. Should review happen on the Mac only, or also on an iPad?
 3. Is the complete trip video the right first real use?
-
-## Changes this would make to the issues
-
-| Issue | Change |
-|---|---|
-| [#1](https://github.com/cebartling/video-editing-2027/issues/1) | Python in place of a Swift library. The creator suggests songs; the tool still does not |
-| [#2](https://github.com/cebartling/video-editing-2027/issues/2) | Review moments as playing clips, not stills |
-| [#3](https://github.com/cebartling/video-editing-2027/issues/3) | None |
-| [#4](https://github.com/cebartling/video-editing-2027/issues/4) | Storyboard in an interactive viewer, with alternatives. Point to this design for file formats |
