@@ -2,7 +2,7 @@
 
 What is installed, what each tool does, and the data and services behind the videos. Versions are from December 24, 2026.
 
-This is about the software and data underneath. For this project's own tools, see the [list in the README](../README.md#tools), and [AGENTS.md](../AGENTS.md) for the order they are used in.
+This is about the software and data underneath. For this project's own tools, see the [list in the README](../README.md#from-ride-to-video), and [AGENTS.md](../AGENTS.md) for the order they are used in.
 
 The first videos were made with throwaway Python scripts that called ffmpeg, kept with the footage. Most of those scripts have since become the tools in this repository.
 
