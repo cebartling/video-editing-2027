@@ -2,6 +2,8 @@
 
 A Mac app for marking recordings: which parts are good, which are the highlights, and which to leave out. It plays forward and backward, and steps one frame at a time.
 
+![The Footage Marker window: recordings on the left, the video, and a timeline with one good part and three highlights](documentation/images/footage-marker-001.jpg)
+
 Needs ffmpeg and Swift. Give full paths, from the top of the repository:
 
 ```sh
