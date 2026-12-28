@@ -37,12 +37,12 @@ Paths are relative to the settings file.
 
 ### Lengths
 
-- `beats` is a list of seconds in the song where a cut may land. They can be every beat, or every second beat. The first is where the video starts.
+- `beats` is a list of seconds in the song where a cut may land. They can be every beat, or every second beat. The first is where the video starts. It can also be the name of the JSON file that [song-edit](../song-edit/README.md) writes beside a mix, such as `"mix.json"`, which lists every beat.
 - A shot's `beats` is how many of those steps it lasts. Use `seconds` where the music has no steady beat. Beats cannot follow seconds.
 - The last shot can leave out its length. It then runs to the end of the song.
 - The picture and the song fade out over the last 1.2 seconds.
 
-The song is not edited here. Cut and mix it first.
+The song is not edited here. Cut and mix it first, with [song-edit](../song-edit/README.md).
 
 ### Shots
 

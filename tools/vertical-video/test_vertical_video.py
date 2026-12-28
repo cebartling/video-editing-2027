@@ -135,6 +135,17 @@ class VideoTest(unittest.TestCase):
         self.assertEqual(vertical.make_video(self.settings(*shots, music={
             "file": str(self.sources / "long.wav"), "beats": []}), self.out), 82)
 
+    def test_beats_can_come_from_the_file_that_song_edit_writes(self):
+        (self.root / "mix.json").write_text(json.dumps({"beats": [0, .5, 1, 1.5]}))
+        song = {"file": str(self.sources / "song.wav"), "beats": "mix.json"}
+        settings = self.settings({}, {}, music=song)
+        settings.write_text(settings.read_text().replace('"seconds": 1', '"beats": 1'))
+
+        self.assertEqual(vertical.make_video(settings, self.out), 24)
+        settings.write_text(settings.read_text().replace("mix.json", "gone.json"))
+        with self.assertRaisesRegex(VideoError, "music: gone.json not found"):
+            vertical.make_video(settings, self.out)
+
     def test_only_the_changed_shot_is_made_again(self):
         first, second = {}, {"caption": "One"}
         vertical.make_video(self.settings(first, second), self.out)

@@ -171,7 +171,10 @@ def read_shots(folder, settings, song):
         if shot.get("zoom", "in") not in ("in", "out"):
             raise VideoError(f"{label}: zoom is in or out")
 
-    frames = cuts(listed, settings["music"].get("beats", []), duration(song))
+    beats = settings["music"].get("beats", [])
+    if isinstance(beats, str):
+        beats = json.loads(existing(folder, beats, "music").read_text())["beats"]
+    frames = cuts(listed, beats, duration(song))
     shots = []
     for number, shot in enumerate(listed):
         label = f"shot {shot['id']}"

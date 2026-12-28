@@ -1,6 +1,6 @@
 # Design: from ride folder to finished video
 
-**Status:** Draft. The [storyboard viewer](../tools/storyboard-viewer/README.md), the [maps](../tools/maps/README.md) and the [vertical video](../tools/vertical-video/README.md) are built. The rest is not approved yet.
+**Status:** Draft. The [storyboard viewer](../tools/storyboard-viewer/README.md), the [maps](../tools/maps/README.md), the [song edits](../tools/song-edit/README.md) and the [vertical video](../tools/vertical-video/README.md) are built. The rest is not approved yet.
 
 This describes a tool that does what the scripts for five trip videos did, without rewriting them for each ride. The reasons are in [the trip reflection](trip-reflection.md) and [decisions](decisions/README.md). Points marked **Proposed** are suggestions that nobody has agreed to yet.
 
@@ -83,7 +83,11 @@ These three types are built, in [tools/maps](../tools/maps/README.md). The setti
 
 ## The vertical video
 
-This is built, in [tools/vertical-video](../tools/vertical-video/README.md). It has its own shorter shot list, crops, captions, title and cover. Its settings file differs from `shots.json` above: it holds only the vertical shots, with the song's beats in the same file. It uses finished maps and a finished song, so the song edit is still a script for each ride.
+This is built, in [tools/vertical-video](../tools/vertical-video/README.md). It has its own shorter shot list, crops, captions, title and cover. Its settings file differs from `shots.json` above: it holds only the vertical shots, with the song's beats in the same file. It uses finished maps and a finished song.
+
+## The music
+
+This is built, in [tools/song-edit](../tools/song-edit/README.md). It finds the beats, suggests where a song can be shortened, and joins songs into one soundtrack from a settings file. The settings differ from the `music.json` sketched above: they do not hold credits, so those are still kept in a separate note. The creator still chooses the music and approves every join by ear.
 
 ## Commands
 
