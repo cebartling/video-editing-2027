@@ -114,7 +114,7 @@ After the contact sheets, make a list of the moments that look good. `clips` sho
 **This is not proven yet.** On the ride it was designed with, the rider kept 56 of the 60 clips, where the goal was 40, and the one real crash was among the 4 suspected ones. It still needs a test on another ride.
 
 1. Run `moments`. It writes the log, `moments.json`, and stills of every clip nobody has checked, in `sheets/moments-1.jpg` and so on.
-2. Look at the stills, or let the agent do it. In the log, set `checked` to true, and give the clip a `title` and a `type`: action, scenery, people or story. Reject a clip with a motor vehicle, a hidden trail or a hose across the picture: set `status` to `rejected`, `decided_by` to `agent`, and say why in `note`.
+2. Look at the stills, or let the agent do it. In the log, set `checked` to true, and give the clip a `title` and a `type`: action, scenery, people or story. Reject a clip with a motor vehicle, a hidden trail, haze or a hose across the picture: set `status` to `rejected`, `decided_by` to `agent`, and say why in `note`.
 3. Run `moments` again. Each rejected clip is replaced by another from the same part of the ride. Repeat until the stills look right. If a part has nothing better, keep the clip and say so in `note`.
 4. Make the clips, and open them in the [storyboard viewer](../storyboard-viewer/README.md):
 
@@ -127,6 +127,7 @@ After the contact sheets, make a list of the moments that look good. `clips` sho
 
 - A clip with a decision is never suggested again, changed or removed. Moments you add to the log yourself count too, with `source` set to `user`.
 - A suspected crash is any hit of 4 g or more, with the 4 seconds before it and the 6 after. Most are false alarms, such as someone handling the bike, but only the user can reject one.
+- Haze looks like a pale, milky patch, and is easy to miss in small stills. It can last for several recordings, so compare with a clear clip from earlier in the ride.
 - Three stills can miss something that passes quickly, so watch each clip before using it.
 - Look at **What was recorded when** in the report first. If the camera missed an important part of the day, start from an outline, because these clips cannot show it.
 - Drone clips, phone clips and photos are not suggested yet.
