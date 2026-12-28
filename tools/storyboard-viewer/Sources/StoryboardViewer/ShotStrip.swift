@@ -7,6 +7,9 @@ struct ShotStrip: View {
 
     private static let partGap = 8.0
     private static let shotGap = 2.0
+    private static let shotHeight = 26.0
+    /// How much the current shot sticks out on every side.
+    private static let growth = 6.0
 
     var body: some View {
         let parts = player.model.storyboard.parts
@@ -29,7 +32,7 @@ struct ShotStrip: View {
                 }
             }
         }
-        .frame(height: 48)
+        .frame(height: 48 + 2 * Self.growth)
     }
 
     private func width(of shots: Range<Int>, scale: Double) -> Double {
@@ -42,11 +45,15 @@ struct ShotStrip: View {
             RoundedRectangle(cornerRadius: 3)
                 .fill(color(of: index))
                 .strokeBorder(isCurrent ? Color.primary : .clear, lineWidth: 3)
+                // It grows over its neighbors instead of moving them.
+                .padding(isCurrent ? -Self.growth : 0)
                 .padding(.trailing, Self.shotGap)
-                .frame(width: width(of: index ..< index + 1, scale: scale), height: 26)
+                .frame(width: width(of: index ..< index + 1, scale: scale), height: Self.shotHeight)
+                .padding(.vertical, Self.growth)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .zIndex(isCurrent ? 1 : 0)
         .help("\(index + 1). \(player.model.clips[index].title)")
         .accessibilityLabel("Shot \(index + 1)")
     }
