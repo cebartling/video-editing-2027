@@ -3,6 +3,7 @@ Video editing tools and experiments. Each tool lives in its own folder under `to
 
 ## Tools
 
+- [ride-survey](tools/ride-survey/README.md): puts a day's clips, photos and ride files on one timeline, and shows what they cover
 - [storyboard-prep](tools/storyboard-prep/README.md): makes small copies of the clips and photos in a storyboard
 - [maps](tools/maps/README.md): draws animated maps of a ride, and a 3D view of a steep descent
 - [storyboard-viewer](tools/storyboard-viewer/README.md): a Mac app to play a storyboard and say what you like

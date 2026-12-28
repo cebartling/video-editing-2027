@@ -27,7 +27,7 @@ What changed when we looked at a second, very different day: a loaded bikepackin
 
 ## Reusable steps
 
-These were the same for both rides, so they are the first candidates for the tool:
+These were the same for both rides, and are now a tool, [ride-survey](../tools/ride-survey/README.md):
 
 1. List every file with its duration, format and UTC time.
 2. Extract the GoPro telemetry track and read its motion and GPS data.

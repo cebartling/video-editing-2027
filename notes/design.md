@@ -1,6 +1,6 @@
 # Design: from ride folder to finished video
 
-**Status:** Draft. The [storyboard viewer](../tools/storyboard-viewer/README.md), the [maps](../tools/maps/README.md), the [song edits](../tools/song-edit/README.md) and the [widescreen and vertical videos](../tools/ride-video/README.md) are built. The rest is not approved yet.
+**Status:** Draft. The [ride survey](../tools/ride-survey/README.md), the [storyboard viewer](../tools/storyboard-viewer/README.md), the [maps](../tools/maps/README.md), the [song edits](../tools/song-edit/README.md) and the [widescreen and vertical videos](../tools/ride-video/README.md) are built. The rest is not approved yet.
 
 This describes a tool that does what the scripts for five trip videos did, without rewriting them for each ride. The reasons are in [the trip reflection](trip-reflection.md) and [decisions](decisions/README.md). Points marked **Proposed** are suggestions that nobody has agreed to yet.
 
@@ -102,7 +102,7 @@ This is built, in [tools/song-edit](../tools/song-edit/README.md). It finds the 
 | `final` | Renders 4K, with nothing else running |
 | `check` | Runs the automatic checks |
 
-`preview`, `final` and part of `check` are built, in [tools/ride-video](../tools/ride-video/README.md).
+`preview`, `final` and part of `check` are built, in [tools/ride-video](../tools/ride-video/README.md). `survey` is built, in [tools/ride-survey](../tools/ride-survey/README.md), except that it reports gaps in the route and does not fill them.
 
 A shot is rendered again only if its settings, source or shared style changed.
 

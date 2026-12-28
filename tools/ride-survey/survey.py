@@ -1,0 +1,440 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["fitdecode", "numpy", "pillow"]
+# ///
+"""Survey a day's ride: put the clips, photos and ride files on one timeline, and show what they cover.
+
+usage: survey.py measure SETTINGS
+       survey.py sheets SETTINGS [--every SECONDS]
+
+SETTINGS is a JSON file in a folder of its own, kept with the ride. The results go beside it. measure
+writes report.md, measurements.json and route.gpx. sheets makes contact sheets. Sources are only read.
+"""
+import argparse
+import json
+import re
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+import numpy as np
+from PIL import Image
+
+import camera
+import sheets
+from camera import ClockError
+from ride import METERS_PER_DEGREE, METERS_PER_MILE, Ride, SurveyError, read_rides
+
+KEYS = {"time_zone", "media", "rides", "planned", "places", "camera_fast"}
+GOPRO, DRONE = re.compile(r"G[XH]\d{6}$"), re.compile(r"dji", re.IGNORECASE)
+VIDEOS, PHOTOS = (".mp4", ".mov"), (".jpg", ".jpeg", ".heic", ".png")
+KINDS = ("gopro", "drone", "phone")
+TAKEN, OFFSET, EXIF = 0x9003, 0x9011, 0x8769
+IMPACTS = 16
+UNSEEN = 20 * 60  # seconds without a clip or photo worth mentioning
+NEAR_STOP, NEAR_ROUTE = 1500, 900  # meters
+FEET = 3.28084
+DRONE_EVERY = 3  # seconds between frames; drone and phone clips are short
+
+
+@dataclass
+class Photo:
+    name: str
+    path: Path  # a JPEG copy
+    start: float | None
+    kind: str = "photo"
+    seconds: float = 0
+
+
+@dataclass
+class Day:
+    folder: Path
+    zone: ZoneInfo
+    clips: list
+    photos: list
+    live: int  # short clips that belong to a photo
+    unused: list
+    ride: Ride | None
+    clock: ClockError
+    planned: list
+    places: list
+
+    def clock_time(self, time, form="%H:%M:%S"):
+        return datetime.fromtimestamp(round(time), self.zone).strftime(form)
+
+    def mile(self, time, form="{:.1f}"):
+        mile = self.ride.mile_at(time) if self.ride and time is not None else None
+        return "" if mile is None else form.format(mile)
+
+    def of(self, *kinds):
+        return [clip for clip in self.clips if clip.kind in kinds]
+
+
+def read_settings(path):
+    path = Path(path)
+    try:
+        settings = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as error:
+        raise SurveyError(f"cannot read {path}: {error}") from error
+    if unknown := set(settings) - KEYS:
+        raise SurveyError(f"unknown setting: {', '.join(sorted(unknown))}")
+    for key in ("time_zone", "media"):
+        if not settings.get(key):
+            raise SurveyError(f"{key} is missing")
+    return path.resolve().parent, settings
+
+
+def survey(settings_path):
+    """Read everything the settings name."""
+    folder, settings = read_settings(settings_path)
+    try:
+        zone = ZoneInfo(settings["time_zone"])
+    except (ZoneInfoNotFoundError, ValueError) as error:
+        raise SurveyError(f"{settings['time_zone']} is not a time zone, like America/Denver") from error
+    ride = read_rides([folder / name for name in settings["rides"]]) if settings.get("rides") else None
+
+    videos, pictures, unused = sort_files(folder, settings["media"])
+    stems = {path.stem for path in pictures}
+    live = [path for path, kind in videos if kind == "phone" and path.stem in stems]
+    telemetry, copies = folder / "telemetry", folder / "photos"
+    telemetry.mkdir(exist_ok=True)
+    copies.mkdir(exist_ok=True)
+    with ThreadPoolExecutor(4) as pool:
+        clips = list(pool.map(lambda video: camera.read_clip(*video, telemetry),
+                              [video for video in videos if video[0] not in live]))
+        photos = list(pool.map(lambda path: read_photo(path, copies, zone), pictures))
+
+    gopros = [clip for clip in clips if clip.kind == "gopro"]
+    if "camera_fast" in settings:
+        clock = ClockError(settings["camera_fast"], "from the settings", True)
+        for clip in gopros:
+            clip.gps_start = None
+    else:
+        clock = camera.clock_error(gopros, ride)
+    camera.place(gopros, clock.fast)
+    for clip in clips:
+        if clip.kind != "gopro":
+            clip.start = clip.created
+    return Day(folder, zone, in_order(clips), in_order(photos), len(live), unused, ride, clock,
+               [folder / name for name in settings.get("planned", [])],
+               read_places([folder / name for name in settings.get("places", [])]))
+
+
+def in_order(sources):
+    """By time, with those that have none at the end."""
+    return sorted(sources, key=lambda source: (source.start is None, source.start or 0, source.name))
+
+
+def sort_files(folder, names):
+    """The videos with their kind, the photos, and the files of no use. Folders inside are not searched."""
+    videos, pictures, unused, seen = [], [], [], {}
+    for name in names:
+        if not (folder / name).is_dir():
+            raise SurveyError(f"{name} is not a folder")
+        for path in sorted((folder / name).iterdir()):
+            if path.name.startswith(".") or path.is_dir():
+                continue
+            ending = path.suffix.lower()
+            if ending not in VIDEOS + PHOTOS:
+                unused.append(path.name)
+                continue
+            key = path.stem, ending in VIDEOS
+            if key in seen:
+                raise SurveyError(f"{path} and {seen[key]} have the same name")
+            seen[key] = path
+            if ending in PHOTOS:
+                pictures.append(path)
+            else:
+                videos.append((path, "gopro" if GOPRO.match(path.stem) else "drone" if DRONE.match(path.stem)
+                               else "phone"))
+    return videos, pictures, unused
+
+
+def read_photo(path, copies, zone):
+    """Copy the photo as a JPEG and read when it was taken. The phone usually says which time zone it was in."""
+    copy = copies / f"{path.stem}.jpg"
+    if not copy.exists():
+        result = subprocess.run(["sips", "-s", "format", "jpeg", "-Z", "2000", str(path), "--out", str(copy)],
+                                capture_output=True, text=True)
+        if result.returncode or not copy.exists():
+            raise SurveyError(f"cannot read {path}: {result.stderr.strip()}")
+    with Image.open(copy) as image:
+        details = image.getexif().get_ifd(EXIF)
+    if TAKEN not in details:
+        return Photo(path.stem, copy, None)
+    taken = datetime.strptime(details[TAKEN], "%Y:%m:%d %H:%M:%S")
+    if OFFSET in details:
+        return Photo(path.stem, copy, datetime.fromisoformat(f"{taken.isoformat()}{details[OFFSET]}").timestamp())
+    return Photo(path.stem, copy, taken.replace(tzinfo=zone).timestamp())
+
+
+def read_places(paths):
+    """Name, kind, latitude and longitude from the USGS lists of place names."""
+    places = []
+    for path in paths:
+        try:
+            lines = path.read_text(encoding="utf-8-sig").splitlines()
+        except OSError as error:
+            raise SurveyError(f"cannot read {path}: {error}") from error
+        for line in lines[1:]:
+            cells = line.split("|")
+            if len(cells) > 16 and cells[15] and cells[16]:
+                places.append((cells[1], cells[2], float(cells[15]), float(cells[16])))
+    return places
+
+
+def measure(settings_path):
+    """Write the report, the measurements and the route."""
+    day = survey(settings_path)
+    parts = [sources(day), clock(day)]
+    if day.ride:
+        parts += [ride_summary(day), pauses(day)]
+        parts += [planned_routes(day)] if day.planned else []
+        parts += [near_route(day)] if day.places else []
+        day.ride.write_gpx(day.folder / "route.gpx")
+    parts += [hits(day), coverage(day), timeline(day)]
+    report = "\n\n".join(parts) + "\n"
+    (day.folder / "report.md").write_text(report)
+    (day.folder / "measurements.json").write_text(json.dumps({
+        "camera_fast": day.clock.fast,
+        "clips": [{"name": clip.name, "kind": clip.kind, "source": str(clip.path), "start": clip.start,
+                   "seconds": clip.seconds, "moving": moving(day, clip), "peaks": clip.peaks.round(2).tolist(),
+                   "shakes": clip.shakes.round(3).tolist()} for clip in day.clips],
+        "photos": [{"name": photo.name, "copy": str(photo.path), "start": photo.start} for photo in day.photos],
+    }) + "\n")
+    print(report.split("\n\n## The day")[0])
+    print(f"\nThe whole day, clip by clip, is in {day.folder / 'report.md'}")
+
+
+def table(titles, rows):
+    return "\n".join("| " + " | ".join(map(str, row)) + " |" for row in [titles, ["---"] * len(titles), *rows])
+
+
+def minutes(seconds):
+    return f"{seconds / 60:.0f} min"
+
+
+def moving(day, clip):
+    """Whether the bike was moving in each second of a clip."""
+    if not day.ride or clip.start is None:
+        return []
+    return day.ride.moving_at(clip.start + np.arange(int(clip.seconds)) + .5).tolist()
+
+
+def sources(day):
+    rows = []
+    for kind in KINDS:
+        clips = day.of(kind)
+        if clips:
+            looks = "; ".join(sorted({clip.looks for clip in clips}))
+            rows.append([kind, f"{len(clips)} clips", minutes(sum(clip.seconds for clip in clips)), looks])
+    if day.photos:
+        rows.append(["photo", len(day.photos), "", f"Live Photo clips left out: {day.live}" if day.live else ""])
+    lines = ["# Survey", "", "## Sources", "", table(["Source", "Amount", "Length", "Details"], rows)]
+    lost = [source.name for source in day.clips + day.photos if source.start is None]
+    if lost:
+        lines += ["", f"No time in the file, so not on the timeline: {', '.join(lost)}"]
+    if day.unused:
+        lines += ["", f"Not used: {', '.join(day.unused)}"]
+    return "\n".join(lines)
+
+
+def clock(day):
+    if not day.of("gopro"):
+        return "## Clocks\n\nNo GoPro clips."
+    fast = day.clock.fast
+    found = f"The GoPro's clock is {abs(fast):.1f} seconds {'fast' if fast >= 0 else 'slow'}, {day.clock.how}." \
+        if day.clock.sure else f"**The GoPro's clock error is {day.clock.how}.** Its times below may be off."
+    return (f"## Clocks\n\n{found} If that looks wrong, set `camera_fast` in the settings.\n\n"
+            "Drone and phone times are as the files give them.")
+
+
+def ride_summary(day):
+    ride = day.ride
+    moved = np.minimum(np.diff(ride.times), 2)[ride.speeds[:-1] > 1].sum()
+    high, low = int(ride.heights.argmax()), int(ride.heights.argmin())
+    every = range(0, int(ride.miles[-1]) + 1, 2)
+    profile = [[mile, day.clock_time(ride.times[at], "%H:%M"), f"{ride.heights[at] * FEET:,.0f}"]
+               for mile in every for at in [min(int(np.searchsorted(ride.miles, mile)), len(ride.miles) - 1)]]
+    return "\n".join([
+        "## The ride", "",
+        f"- {day.clock_time(ride.times[0], '%B %-d, %Y, %H:%M')} to {day.clock_time(ride.times[-1], '%H:%M')}: "
+        f"{ride.miles[-1]:.1f} miles, {(ride.times[-1] - ride.times[0]) / 3600:.1f} hours, moving for "
+        f"{moved / 3600:.1f}",
+        f"- Highest {ride.heights[high] * FEET:,.0f} ft at mile {ride.miles[high]:.1f}, lowest "
+        f"{ride.heights[low] * FEET:,.0f} ft at mile {ride.miles[low]:.1f}. A bike computer's heights drift",
+        f"- Fastest {ride.speeds.max() * 3600 / METERS_PER_MILE:.1f} mph at mile "
+        f"{ride.miles[ride.speeds.argmax()]:.1f}", "",
+        table(["Mile", "Time", "Feet"], profile)])
+
+
+def pauses(day):
+    lines, missing = ["## Stops and missing stretches", ""], [gap for gap in day.ride.gaps if gap.missing]
+    for gap in missing:
+        inside = sum(gap.start < photo.start < gap.end for photo in day.photos if photo.start is not None)
+        lines.append(f"- **Missing: {day.clock_time(gap.start, '%H:%M')} to {day.clock_time(gap.end, '%H:%M')}.** The "
+                     f"ride went on for {gap.meters / METERS_PER_MILE:.1f} miles in a straight line and "
+                     f"{gap.climbed * FEET:+,.0f} ft without being recorded. Photos taken then: {inside}")
+    if not missing:
+        lines.append("Nothing is missing from the ride file.")
+    stops = [[day.clock_time(stop.start, "%H:%M"), minutes(stop.end - stop.start),
+              f"{day.ride.miles[stop.index]:.1f}",
+              ", ".join(f"{name} ({kind})" for name, kind in near(day, stop.index, NEAR_STOP)[:4])]
+             for stop in day.ride.stops()]
+    if stops:
+        lines += ["", table(["Stop", "Length", "Mile", "Near"], stops)]
+    return "\n".join(lines)
+
+
+def near(day, index, meters):
+    """Places near a record of the ride, closest first."""
+    lat, lon = day.ride.lats[index], day.ride.lons[index]
+    away = sorted((np.hypot((place[2] - lat) * METERS_PER_DEGREE, (place[3] - lon) * day.ride.across), *place[:2])
+                  for place in day.places)
+    return [(name, kind) for distance, name, kind in away if distance < meters]
+
+
+def near_route(day):
+    """The first time the ride comes close to each named place."""
+    spots = day.ride.flat(*np.array([place[2:] for place in day.places]).T)
+    index = day.ride.tenths()
+    rows = []
+    for spot, (name, kind, *_) in zip(spots, day.places):
+        close = np.hypot(*(day.ride.places[index] - spot).T) < NEAR_ROUTE
+        if close.any():
+            at = index[close.argmax()]
+            rows.append((float(day.ride.miles[at]), day.clock_time(day.ride.times[at], "%H:%M"), f"{name} ({kind})"))
+    return "## Places passed\n\n" + table(["Mile", "Time", "Place"], [(f"{mile:.1f}", *rest)
+                                                                       for mile, *rest in sorted(rows)])
+
+
+def planned_routes(day):
+    lines = ["## Planned routes", ""]
+    for path in day.planned:
+        on_route, detours = day.ride.compare(path)
+        away = ", ".join(f"{first:.1f} to {last:.1f}" for first, last in detours)
+        lines.append(f"- {path.stem}: {on_route:.0%} of the ride followed it"
+                     + (f". Away from it at miles {away}" if away else ""))
+    return "\n".join(lines)
+
+
+def hits(day):
+    found = camera.impacts(day.of("gopro"), IMPACTS)
+    if not found:
+        return "## Hardest hits\n\nNo motion data."
+    lines = []
+    for hit in found:
+        moves = moving(day, hit.clip)
+        note = "" if not moves else ", moving" if moves[min(hit.second, len(moves) - 1)] else ", not moving"
+        lines.append(f"- {hit.force:.1f} g in {hit.clip.name} at {hit.second // 60}:{hit.second % 60:02d}{note}")
+    return ("## Hardest hits\n\nA crash is often above 10 g. A hit while not moving is usually someone handling the "
+            "bike.\n\n" + "\n".join(lines))
+
+
+def coverage(day):
+    """How much of each hour was recorded, and by what."""
+    timed = [source for source in day.clips + day.photos if source.start is not None]
+    if not timed:
+        return "## What was recorded when\n\nNothing has a time."
+    hours, on_camera = {}, 0
+    for clip in day.of("gopro"):
+        on_camera += sum(moving(day, clip))
+    for source in timed:
+        hour = datetime.fromtimestamp(source.start, day.zone).replace(minute=0, second=0, microsecond=0)
+        amounts = hours.setdefault(hour, dict.fromkeys((*KINDS, "photo"), 0))
+        amounts[source.kind] += 1 if source.kind == "photo" else source.seconds / 60
+    if day.ride:
+        hour = datetime.fromtimestamp(day.ride.times[0], day.zone).replace(minute=0, second=0, microsecond=0)
+        while hour.timestamp() < day.ride.times[-1]:
+            hours.setdefault(hour, dict.fromkeys((*KINDS, "photo"), 0))
+            hour += timedelta(hours=1)
+    rows = [[hour.strftime("%m-%d %H:00"), miles_ridden(day, hour),
+             *(f"{amounts[kind]:.0f}" if kind == "photo" else f"{amounts[kind]:.1f}" for kind in (*KINDS, "photo"))]
+            for hour, amounts in sorted(hours.items())]
+    lines = ["## What was recorded when", "",
+             table(["Hour", "Miles", "GoPro min", "Drone min", "Phone min", "Photos"], rows)]
+    if day.ride:
+        lines += ["", f"Minutes on the GoPro while the bike moved: {on_camera / 60:.0f}"]
+        unseen = [f"{day.clock_time(start, '%H:%M')} to {day.clock_time(end, '%H:%M')}"
+                  for start, end in unseen_stretches(day.ride, timed)]
+        lines += ["", "Nothing recorded for 20 minutes or more: " + (", ".join(unseen) or "never")]
+    return "\n".join(lines)
+
+
+def miles_ridden(day, hour):
+    if not day.ride:
+        return ""
+    first, last = np.interp([hour.timestamp(), hour.timestamp() + 3600], day.ride.times, day.ride.miles)
+    return f"{last - first:.1f}"
+
+
+def unseen_stretches(ride, timed):
+    found, seen = [], float(ride.times[0])
+    for start, end in [*((source.start, source.start + source.seconds) for source in in_order(timed)),
+                       (float(ride.times[-1]), 0)]:
+        start = min(start, float(ride.times[-1]))
+        if start - seen >= UNSEEN:
+            found.append((seen, start))
+        seen = max(seen, end)
+    return found
+
+
+def timeline(day):
+    rows = []
+    for source in in_order(day.clips + day.photos):
+        if source.start is None:
+            continue
+        moves = moving(day, source) if source.kind == "gopro" else []
+        length = "" if source.kind == "photo" else f"{int(source.seconds) // 60}:{int(source.seconds) % 60:02d}"
+        rows.append([day.clock_time(source.start, "%m-%d"), day.clock_time(source.start), day.mile(source.start),
+                     source.kind, source.name, length, f"{np.mean(moves):.0%}" if moves else ""])
+    return "## The day\n\n" + table(["Date", "Time", "Mile", "Source", "Name", "Length", "Moving"], rows)
+
+
+def make_sheets(settings_path, every):
+    """Contact sheets of the clips and photos, with the time and mile of each picture."""
+    day = survey(settings_path)
+    for kind in KINDS:
+        jobs = [(clip, second) for clip in day.of(kind)
+                for second in sheets.frame_times(clip, every if kind == "gopro" else DRONE_EVERY)]
+        if jobs:
+            labels = [label(day, clip.name, clip.start, second) for clip, second in jobs]
+            sheets.draw(list(zip(sheets.grab_all(jobs, day.folder / "frames"), labels)), kind, day.folder / "sheets")
+    if day.photos:
+        sheets.draw([(photo.path, label(day, photo.name, photo.start)) for photo in day.photos], "photos",
+                    day.folder / "sheets")
+
+
+def label(day, name, start, second=None):
+    """A short name, the place in the clip, the time and the mile."""
+    parts = [re.sub(r"^(IMG_|dji_fly_\d{8}_)", "", name)[:14]]
+    if second is not None:
+        parts.append(f"{second // 60}:{second % 60:02d}")
+    if start is not None:
+        parts += [day.clock_time(start + (second or 0), "%H:%M"), day.mile(start + (second or 0), "mi {:.1f}")]
+    return "  ".join(part for part in parts if part)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", choices=("measure", "sheets"))
+    parser.add_argument("settings", type=Path)
+    parser.add_argument("--every", type=int, default=10, help="seconds between GoPro frames; 10 unless given")
+    given = parser.parse_args()
+    if given.every < 1:
+        parser.error("--every must be at least 1")
+    if given.command == "measure":
+        measure(given.settings)
+    else:
+        make_sheets(given.settings, given.every)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except SurveyError as error:
+        sys.exit(f"error: {error}")
