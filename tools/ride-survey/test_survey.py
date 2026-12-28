@@ -4,11 +4,13 @@ import json
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from datetime import datetime, timezone
 from pathlib import Path
 
 from PIL import Image
 
+import sheets
 import survey
 from ride import SurveyError
 from test_camera import second
@@ -166,6 +168,41 @@ class SurveyTest(unittest.TestCase):
         self.assertEqual(frames, {path: path.stat().st_mtime_ns for path in frames})
         self.assertEqual(sorted(path.name for path in (self.root / "sheets").glob("*.jpg")),
                          ["drone-1.jpg", "gopro-1.jpg", "phone-1.jpg", "photos-1.jpg"])
+
+    def test_previews_the_moments_that_were_asked_for(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            survey.preview_clips(self.settings(), ["10001:1", "dji_0001:0:03.5"])
+
+        self.assertIn("clips: 2 on 1 sheets", out.getvalue())
+        with Image.open(self.root / "sheets/clips-1.jpg") as sheet:
+            self.assertEqual(sheet.size, (2700, 199))
+        self.assertEqual(sorted(path.name for path in (self.root / "frames").glob("*.jpg")),
+                         ["GX010001-0001.jpg", "GX010001-03.5.jpg", "dji_0001-03.5.jpg"])
+
+    def test_a_frame_that_two_previews_share_is_made_once(self):
+        clip, made = survey.find_clip(survey.survey(self.settings()), "GX010001"), []
+        with unittest.mock.patch.object(sheets, "grab", lambda clip, second, folder: made.append(second) or second):
+            frames = sheets.grab_all([(clip, 1), (clip, 3.5), (clip, 3.5)], self.root / "frames")
+
+        self.assertEqual((frames, sorted(made)), ([1, 3.5, 3.5], [1, 3.5]))
+
+    def test_labels_a_preview_with_its_speed(self):
+        day = survey.survey(self.settings())
+        clip = survey.find_clip(day, "GX010001")
+
+        self.assertEqual(survey.clip_label(day, clip, 2), "GX010001  0:02  09:01  mi 0.2  11 mph")
+
+    def test_a_preview_has_no_speed_without_a_ride(self):
+        day = survey.survey(self.settings(rides=[]))
+
+        self.assertNotIn("mph", survey.clip_label(day, survey.find_clip(day, "GX010001"), 2))
+
+    def test_says_which_moment_is_wrong(self):
+        for moment, message in (("GX010001", "GX010001 is not a moment"), ("999:3", "no clip is called 999"),
+                                ("0001:3", "0001 could be GX010001, dji_0001, IMG_0001"),
+                                ("GX010001:9", "GX010001 lasts only 5 seconds")):
+            with self.subTest(moment), self.assertRaisesRegex(SurveyError, message):
+                survey.preview_clips(self.settings(), [moment])
 
     def test_says_what_is_wrong(self):
         for change, message in (

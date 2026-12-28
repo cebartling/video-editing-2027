@@ -56,6 +56,7 @@ These are short scripts, not libraries.
 
 - **GPMF reader:** acceleration and GPS from the GoPro telemetry track. It is part of the [ride survey](../tools/ride-survey/README.md).
 - **Ride survey:** puts every source on one timeline, measures the camera's clock error, and finds stops, missing stretches and hard hits. It is in [tools/ride-survey](../tools/ride-survey/README.md).
+- **Clip previews:** three frames of each moment that might be used, with its speed. They are part of the [ride survey](../tools/ride-survey/README.md#previews-of-moments).
 - **Route joiner:** fills gaps in the ride recording from the planned route. It is in [tools/ride-survey](../tools/ride-survey/README.md).
 - **Place finder:** where each clip and photo sits along the route.
 - **Beat tracker and song editor:** follows a drifting tempo, finds matching beats and joins them. They are in [tools/song-edit](../tools/song-edit/README.md).

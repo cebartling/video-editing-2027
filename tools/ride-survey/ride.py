@@ -113,6 +113,12 @@ class Ride:
         index = np.minimum(np.searchsorted(self.times, times), len(self.times) - 1)
         return (np.abs(self.times[index] - times) < 2) & (self.speeds[index] > MOVING)
 
+    def speed_over(self, first, last):
+        """The mean in meters a second, where a pause counts as standing still."""
+        times = np.arange(first, last)
+        index = np.minimum(np.searchsorted(self.times, times), len(self.times) - 1)
+        return float(np.where(np.abs(self.times[index] - times) < 2, self.speeds[index], 0).mean())
+
     def stops(self):
         """Times spent in one small area, whether or not the computer paused."""
         found, first = [], 0

@@ -7,6 +7,7 @@ Needs [uv](https://docs.astral.sh/uv/) and ffmpeg on a Mac.
 ```sh
 uv run survey.py measure survey/survey.json    # about 10 seconds: report.md, measurements.json and route.gpx
 uv run survey.py sheets survey/survey.json     # about a minute for an hour of clips: contact sheets, with the time and mile of each picture
+uv run survey.py clips survey/survey.json 448:24 0019:1:30    # a closer look at the moments you might use
 ```
 
 **Keep the settings and the results with the ride, not in this repository.** `route.gpx` and the photos show where you were. The report has no coordinates, but it has times, and place names if you ask for them.
@@ -82,6 +83,14 @@ Drone and phone files hold their own time, which is used as it is. The local tim
 - Frames are kept in `frames/`, and only missing ones are made again.
 - `frames/`, `photos/`, `telemetry/` and `sheets/` can be deleted and made again.
 
+## Previews of moments
+
+After the contact sheets, make a list of the moments that look good. `clips` shows three frames of each: the start, and 2.5 and 5 seconds later. That is enough to see whether something happens, and to compare many moments at once. Above them are the time, the mile, and the mean speed over the 5 seconds.
+
+- A moment is a clip and where to start: `448:24` is 24 seconds into the clip whose name ends in 448, and `448:1:30` is a minute and a half in. For a drone clip, use its number, such as `0019`.
+- They are shown in the order given, 30 to a sheet, in `sheets/clips-1.jpg` and so on. The next run replaces them. Forty moments take about 25 seconds.
+- The speed comes from the bike computer, at the time the clip gives. It is 0 while the computer was paused, and can be wrong for a drone or phone whose clock is off.
+
 ## Code
 
 | File | Holds |
@@ -91,6 +100,6 @@ Drone and phone files hold their own time, which is used as it is. The local tim
 | `join.py` | Fills in missing stretches from the planned route |
 | `camera.py` | Clip times, the clock and hits |
 | `gpmf.py` | Reads the GoPro's telemetry |
-| `sheets.py` | Contact sheets |
+| `sheets.py` | Contact sheets and previews |
 
 `just test` runs the tests.

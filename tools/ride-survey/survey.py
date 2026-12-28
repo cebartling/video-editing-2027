@@ -6,10 +6,12 @@
 
 usage: survey.py measure SETTINGS
        survey.py sheets SETTINGS [--every SECONDS]
+       survey.py clips SETTINGS 448:24 0019:1:30 ...
 
 SETTINGS is a JSON file in a folder of its own, kept with the ride. The results go beside it. measure
 writes report.md, measurements.json and route.gpx, and joined.png if it fills missing stretches. sheets
-makes contact sheets. Sources are only read.
+makes contact sheets. clips shows a few frames from each moment you might use: the clip, then where it
+starts, in seconds or minutes and seconds. Sources are only read.
 """
 import argparse
 import json
@@ -41,6 +43,7 @@ UNSEEN = 20 * 60  # seconds without a clip or photo worth mentioning
 NEAR_STOP, NEAR_ROUTE = 1500, 900  # meters
 FEET = 3.28084
 DRONE_EVERY = 3  # seconds between frames; drone and phone clips are short
+MOMENT = re.compile(r"([^:]+):(?:(\d+):)?(\d+(?:\.\d+)?)$")
 
 
 @dataclass
@@ -445,17 +448,57 @@ def make_sheets(settings_path, every):
                 for second in sheets.frame_times(clip, every if kind == "gopro" else DRONE_EVERY)]
         if jobs:
             labels = [label(day, clip.name, clip.start, second) for clip, second in jobs]
-            sheets.draw(list(zip(sheets.grab_all(jobs, day.folder / "frames"), labels)), kind, day.folder / "sheets")
+            frames = sheets.grab_all(jobs, day.folder / "frames")
+            sheets.draw([([frame], text) for frame, text in zip(frames, labels)], kind, day.folder / "sheets")
     if day.photos:
-        sheets.draw([(photo.path, label(day, photo.name, photo.start)) for photo in day.photos], "photos",
+        sheets.draw([([photo.path], label(day, photo.name, photo.start)) for photo in day.photos], "photos",
                     day.folder / "sheets")
+
+
+def preview_clips(settings_path, moments):
+    """A few frames from each moment, with its time, mile and speed, in the order given."""
+    day, wanted = survey(settings_path), []
+    for moment in moments:
+        match = MOMENT.match(moment)
+        if not match:
+            raise SurveyError(f"{moment} is not a moment, like 448:24 or 448:1:30")
+        clip, second = find_clip(day, match[1]), int(match[2] or 0) * 60 + float(match[3])
+        if second >= clip.seconds:
+            raise SurveyError(f"{moment}: {clip.name} lasts only {clip.seconds:.0f} seconds")
+        wanted.append((clip, second))
+    times = [sheets.preview_times(clip, second) for clip, second in wanted]
+    frames = iter(sheets.grab_all([(clip, time) for (clip, _), group in zip(wanted, times) for time in group],
+                                  day.folder / "frames"))
+    sheets.draw([([next(frames) for _ in group], clip_label(day, *moment)) for moment, group in zip(wanted, times)],
+                "clips", day.folder / "sheets", sheets.PREVIEWS)
+
+
+def find_clip(day, name):
+    """By its whole name, its end, or a part between underscores, such as a drone clip's number."""
+    found = [clip for clip in day.clips if clip.name.endswith(name) or name in clip.name.split("_")]
+    if not found:
+        raise SurveyError(f"no clip is called {name}")
+    if len(found) > 1:
+        raise SurveyError(f"{name} could be {', '.join(clip.name for clip in found)}")
+    return found[0]
+
+
+def clip_label(day, clip, second):
+    text = label(day, clip.name, clip.start, second)
+    if not day.ride or clip.start is None:
+        return text
+    start = clip.start + second
+    if day.ride.mile_at(start) is None or day.ride.guessed_at(start):
+        return text
+    speed = day.ride.speed_over(start, start + sheets.PREVIEW[-1])
+    return f"{text}  {speed * 3600 / METERS_PER_MILE:.0f} mph"
 
 
 def label(day, name, start, second=None):
     """A short name, the place in the clip, the time and the mile."""
     parts = [re.sub(r"^(IMG_|dji_fly_\d{8}_)", "", name)[:14]]
     if second is not None:
-        parts.append(f"{second // 60}:{second % 60:02d}")
+        parts.append(f"{int(second) // 60}:{int(second) % 60:02d}")
     if start is not None:
         parts += [day.clock_time(start + (second or 0), "%H:%M"), day.mile(start + (second or 0), "mi ")]
     return "  ".join(part for part in parts if part)
@@ -463,13 +506,18 @@ def label(day, name, start, second=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("measure", "sheets"))
+    parser.add_argument("command", choices=("measure", "sheets", "clips"))
     parser.add_argument("settings", type=Path)
+    parser.add_argument("moments", nargs="*", help="for clips: a clip and where to start, like 448:24 or 448:1:30")
     parser.add_argument("--every", type=int, default=10, help="seconds between GoPro frames; 10 unless given")
     given = parser.parse_args()
     if given.every < 1:
         parser.error("--every must be at least 1")
-    if given.command == "measure":
+    if bool(given.moments) != (given.command == "clips"):
+        parser.error("clips needs moments, like 448:24" if given.command == "clips" else "moments are only for clips")
+    if given.command == "clips":
+        preview_clips(given.settings, given.moments)
+    elif given.command == "measure":
         measure(given.settings)
     else:
         make_sheets(given.settings, given.every)
