@@ -28,14 +28,27 @@ public struct Timeline: Equatable, Sendable {
         starts.lastIndex { $0 <= frame } ?? 0
     }
 
-    /// What the player should do on reaching a frame.
-    public func step(atFrame frame: Int, currentShot: Int, isPlaying: Bool) -> PlaybackStep {
-        if isPlaying {
-            return frame >= totalFrames - 1 ? .finish : .show(shot(atFrame: frame))
-        }
-        let end = currentShot + 1 < starts.count ? starts[currentShot + 1] : totalFrames
-        // The last frame restarts the shot, so the next one never flashes up.
-        return (starts[currentShot] ..< end - 1).contains(frame) ? .show(currentShot) : .restart
+    public func frames(ofShot index: Int) -> Range<Int> {
+        starts[index] ..< (index + 1 < starts.count ? starts[index + 1] : totalFrames)
+    }
+
+    /// What the player should do on reaching a frame. The speed is negative when playing backward.
+    public func step(atFrame frame: Int, currentShot: Int, isPlaying: Bool, speed: Double) -> PlaybackStep {
+        let range = isPlaying ? 0 ..< totalFrames : frames(ofShot: currentShot)
+        // Turning back at the last frame means the next shot never flashes up. Fast playback skips frames,
+        // so it turns back that much sooner.
+        let margin = max(1, Int(abs(speed).rounded(.up)))
+        let isInside = speed < 0
+            ? frame >= range.lowerBound + margin && frame < range.upperBound
+            : frame >= range.lowerBound && frame < range.upperBound - margin
+        if isPlaying { return isInside ? .show(shot(atFrame: frame)) : .finish }
+        return isInside ? .show(currentShot) : .restart
+    }
+
+    /// Where a repeating shot begins: at its end when playing backward.
+    public func repeatFrame(ofShot index: Int, speed: Double) -> Int {
+        let range = frames(ofShot: index)
+        return speed < 0 ? range.upperBound - 1 : range.lowerBound
     }
 
     /// About two seconds before a shot, to see how the video flows into it.

@@ -27,5 +27,9 @@ let package = Package(
             dependencies: ["StoryboardCore", "StoryboardPlayback"],
             resources: [.copy("Fixtures")]
         ),
+        .testTarget(
+            name: "StoryboardViewerTests",
+            dependencies: ["StoryboardCore", "StoryboardPlayback", "StoryboardPresentation", "StoryboardViewer"]
+        ),
     ]
 )

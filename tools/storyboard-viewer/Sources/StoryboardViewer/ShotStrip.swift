@@ -41,7 +41,7 @@ struct ShotStrip: View {
         return Button { player.show(index) } label: {
             RoundedRectangle(cornerRadius: 3)
                 .fill(color(of: index))
-                .strokeBorder(isCurrent ? .white : .clear, lineWidth: 3)
+                .strokeBorder(isCurrent ? Color.primary : .clear, lineWidth: 3)
                 .padding(.trailing, Self.shotGap)
                 .frame(width: width(of: index ..< index + 1, scale: scale), height: 26)
                 .contentShape(.rect)

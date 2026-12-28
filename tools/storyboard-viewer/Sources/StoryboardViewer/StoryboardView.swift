@@ -7,7 +7,7 @@ struct StoryboardView: View {
     let player: StoryboardPlayer
     @FocusState private var focus: Field?
 
-    private enum Field { case keys, note }
+    enum Field { case keys, note }
 
     private var model: StoryboardModel { player.model }
 
@@ -18,16 +18,25 @@ struct StoryboardView: View {
             header
             picture
             details
-            if !model.isPlaying { ChoicesView(player: player) }
+            if !model.isPlaying, model.currentShot.choices.count > 1 { ChoicesView(player: player) }
+            // Nothing that comes and goes may be below here, so the buttons stay under the pointer.
+            ReviewControls(player: player, focus: $focus)
             ShotStrip(player: player)
+            Text(Self.help).font(.callout).foregroundStyle(.secondary)
         }
         .padding(18)
         .focusable()
         .focusEffectDisabled()
         .focused($focus, equals: .keys)
         .onAppear { focus = .keys }
-        .onKeyPress(action: handle)
+        .onChange(of: model.currentIndex) { focus = .keys }
+        .onKeyPress(phases: [.down, .repeat], action: handle)
     }
+
+    private static let help = """
+    ← → shot   G like   B don't like   J K L backward, pause, forward   Shift+J/L half speed   \
+    , . one frame   Shift+← → one second   Space play all
+    """
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
@@ -45,6 +54,8 @@ struct StoryboardView: View {
 
     private var picture: some View {
         PlayerSurface(player: player.avPlayer)
+            // A click would give the video the keyboard.
+            .allowsHitTesting(false)
             .aspectRatio(16 / 9, contentMode: .fit)
             .overlay(alignment: .topLeading) {
                 Text(model.currentShot.caption)
@@ -57,72 +68,45 @@ struct StoryboardView: View {
     }
 
     private var details: some View {
-        HStack(alignment: .top, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(model.currentClip.title).font(.title3.bold())
-                Text(model.currentShot.why).foregroundStyle(.secondary)
-                Text("\(Timeline.seconds(frames: model.currentShot.frames), specifier: "%.1f") seconds")
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 8) {
-                HStack {
-                    Button(playTitle, systemImage: model.isPlaying ? "stop.fill" : "play.fill") {
-                        player.togglePlaying()
-                    }
-                    verdictButton("Like", "hand.thumbsup.fill", .like, .green)
-                    verdictButton("Don't like", "hand.thumbsdown.fill", .dislike, .red)
-                }
-                .controlSize(.large)
-                if !model.isPlaying {
-                    if model.currentOpinion?.verdict == .dislike { reasons }
-                    TextField("Note", text: Bindable(model).note)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 340)
-                        .focused($focus, equals: .note)
-                        .onSubmit { focus = .keys }
-                        .onExitCommand { focus = .keys }
-                }
-            }
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(model.currentClip.title).font(.title3.bold())
+            Text(model.currentShot.why).foregroundStyle(.secondary)
+            Text("\(Timeline.seconds(frames: model.currentShot.frames), specifier: "%.1f") seconds")
+                .foregroundStyle(.secondary)
         }
     }
 
-    private var playTitle: String {
-        model.isPlaying ? "Stop" : "Play all"
-    }
-
-    private func verdictButton(_ title: String, _ image: String, _ verdict: Verdict, _ color: Color) -> some View {
-        Toggle(title, systemImage: image, isOn: Binding(
-            get: { model.currentOpinion?.verdict == verdict },
-            set: { _ in model.toggle(verdict) }
-        ))
-        .toggleStyle(.button)
-        .tint(color)
-    }
-
-    private var reasons: some View {
-        HStack {
-            ForEach(DislikeReason.allCases, id: \.self) { reason in
-                Toggle(reason.rawValue.capitalized, isOn: Binding(
-                    get: { model.currentOpinion?.reason == reason },
-                    set: { _ in model.toggle(reason) }
-                ))
-                .toggleStyle(.button)
-            }
-        }
-    }
+    // MARK: - Keys
 
     private func handle(_ press: KeyPress) -> KeyPress.Result {
         // While typing a note, every key belongs to the text field.
         guard focus != .note, press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
+        let shift = press.modifiers.contains(.shift)
         switch press.key {
+        case .leftArrow where shift: player.step(by: -StoryboardPlayer.oneSecond)
+        case .rightArrow where shift: player.step(by: StoryboardPlayer.oneSecond)
+        case .leftArrow, .upArrow: player.previous()
+        case .rightArrow, .downArrow: player.next()
+        case ",": player.step(by: -1)
+        case ".": player.step(by: 1)
+        // Holding any other key does nothing more.
+        case _ where press.phase == .repeat: break
         case .space: player.togglePlaying()
-        case .rightArrow: player.next()
-        case .leftArrow: player.previous()
-        case "l": model.toggle(.like)
-        case "d": model.toggle(.dislike)
+        default: return character(press.characters.lowercased(), shift: shift)
+        }
+        return .handled
+    }
+
+    /// The letters mean the same as in the footage marker.
+    private func character(_ character: String, shift: Bool) -> KeyPress.Result {
+        switch character {
+        case "g": model.toggle(.like)
+        case "b", "d": model.toggle(.dislike)
+        case "j": player.changeSpeed { shift ? model.play(at: -0.5) : model.backward() }
+        case "k": player.changeSpeed(model.togglePaused)
+        case "l": player.changeSpeed { shift ? model.play(at: 0.5) : model.forward() }
         default:
-            guard let number = Int(press.characters), number > 0 else { return .ignored }
+            guard let number = Int(character), number > 0 else { return .ignored }
             player.choose(number: number)
         }
         return .handled

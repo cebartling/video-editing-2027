@@ -12,12 +12,19 @@ The folder comes from [storyboard-prep](../storyboard-prep/README.md). You can a
 
 | Key | Does |
 |---|---|
-| Space | Play everything from just before this shot, or stop |
-| Left, Right | Previous or next shot |
-| L, D | Like or don't like. Press again to clear |
+| Left, Right (or Up, Down) | Previous or next shot. It plays at the speed you were using |
+| G, B | Like or don't like. Press again to clear. D also means don't like |
+| L, J | Play forward or backward. Press again for 2× and 4× |
+| Shift+L, Shift+J | Play forward or backward at half speed |
+| K | Pause, or carry on |
+| Comma, Period | Back or forward one frame |
+| Shift+Left, Shift+Right | One second |
+| Space | Play everything from just before this shot, or go back to repeating one shot |
 | 1 to 9 | Use this clip or photo for the shot |
 
-Play has the dissolves, and the music if the storyboard has any. When stopped, the current shot repeats without either, and its alternatives, reasons and note appear. Press Return to finish a note.
+The speed and rating keys are the same as in the [footage marker](../footage-marker/README.md). There are buttons for them too, just above the strip of shots.
+
+Playing everything has the dissolves, and the music if the storyboard has any. The music is only heard at normal speed. Otherwise the current shot repeats without either, and its alternatives, reasons and note appear. Press Return to finish a note.
 
 ## What it writes
 

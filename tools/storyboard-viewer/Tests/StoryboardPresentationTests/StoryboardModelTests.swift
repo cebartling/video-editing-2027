@@ -140,4 +140,71 @@ struct StoryboardModelTests {
         model.next()
         #expect(model.note.isEmpty)
     }
+
+    // MARK: - Speed
+
+    @Test func `forward goes faster each time, up to four times`() throws {
+        let model = try makeModel()
+        #expect(model.rate == 1)
+        model.forward()
+        #expect(model.rate == 2)
+        model.forward()
+        model.forward()
+        #expect(model.rate == 4)
+    }
+
+    @Test func `backward starts at normal speed and goes faster each time`() throws {
+        let model = try makeModel()
+        model.forward()
+        model.backward()
+        #expect(model.rate == -1)
+        model.backward()
+        #expect(model.rate == -2)
+        model.forward()
+        #expect(model.rate == 1)
+    }
+
+    @Test func `half speed goes back to normal speed`() throws {
+        let model = try makeModel()
+        model.play(at: 0.5)
+        #expect(model.rate == 0.5)
+        model.forward()
+        #expect(model.rate == 1)
+        model.play(at: -0.5)
+        model.backward()
+        #expect(model.rate == -1)
+    }
+
+    @Test func `pausing keeps the speed, and forward from a pause is normal speed`() throws {
+        let model = try makeModel()
+        model.forward()
+        model.togglePaused()
+        #expect(model.rate == 0)
+        model.togglePaused()
+        #expect(model.rate == 2)
+        model.pause()
+        model.forward()
+        #expect(model.rate == 1)
+    }
+
+    @Test func `another shot plays forward at the speed in use`() throws {
+        let model = try makeModel()
+        model.play(at: -2)
+        model.pause()
+        model.next()
+
+        #expect(model.currentIndex == 1)
+        #expect(model.rate == 2)
+    }
+
+    @Test func `play all goes forward and keeps the speed`() throws {
+        let model = try makeModel()
+        model.play(at: -2)
+        model.togglePlaying()
+        #expect(model.isPlaying)
+        #expect(model.rate == 2)
+        model.togglePlaying()
+        #expect(!model.isPlaying)
+        #expect(model.rate == 2)
+    }
 }

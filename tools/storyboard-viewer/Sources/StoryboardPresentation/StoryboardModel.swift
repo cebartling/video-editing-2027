@@ -12,7 +12,11 @@ public final class StoryboardModel {
     public private(set) var saveError: String?
     /// Playing runs through the whole storyboard. Stopped repeats the current shot.
     public var isPlaying = false
+    public private(set) var isPaused = false
 
+    private static let fastest = 4.0
+    /// The speed when not paused. Negative is backward.
+    private var speed = 1.0
     private let save: (Review) throws -> Void
 
     public init(storyboard: Storyboard, review: Review, save: @escaping (Review) throws -> Void) {
@@ -68,22 +72,61 @@ public final class StoryboardModel {
         currentIndex = min(max(index, 0), storyboard.shots.count - 1)
     }
 
+    /// Moves to a shot the creator picked, which always plays forward.
+    public func show(_ index: Int) {
+        go(to: index)
+        play(at: abs(speed))
+    }
+
     public func next() {
-        go(to: currentIndex + 1)
+        show(currentIndex + 1)
     }
 
     public func previous() {
-        go(to: currentIndex - 1)
+        show(currentIndex - 1)
     }
 
     public func nextDisliked() {
         let count = storyboard.shots.count
         let following = (1 ... count).map { (currentIndex + $0) % count }
-        if let index = following.first(where: isDisliked) { go(to: index) }
+        if let index = following.first(where: isDisliked) { show(index) }
     }
 
     private func isDisliked(_ index: Int) -> Bool {
         opinion(ofShot: index)?.verdict == .dislike
+    }
+
+    // MARK: - Speed
+
+    /// 1 is normal speed, negative is backward, and 0 is paused.
+    public var rate: Double { isPaused ? 0 : speed }
+
+    public func play(at speed: Double) {
+        self.speed = speed
+        isPaused = false
+    }
+
+    /// Plays forward, and faster each time.
+    public func forward() {
+        play(at: rate > 0 ? min(rate * 2, Self.fastest) : 1)
+    }
+
+    /// Plays backward, and faster each time.
+    public func backward() {
+        play(at: rate < 0 ? max(rate * 2, -Self.fastest) : -1)
+    }
+
+    public func pause() {
+        isPaused = true
+    }
+
+    public func togglePaused() {
+        isPaused.toggle()
+    }
+
+    public func togglePlaying() {
+        isPlaying.toggle()
+        play(at: abs(speed))
     }
 
     // MARK: - Answering

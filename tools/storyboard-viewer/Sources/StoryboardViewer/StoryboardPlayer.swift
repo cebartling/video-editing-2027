@@ -7,6 +7,9 @@ import StoryboardPresentation
 /// Keeps the video and the model in step: playback moves the current shot, and choices change the video.
 @Observable
 final class StoryboardPlayer {
+    /// In frames, near enough for moving around.
+    static let oneSecond = 24
+
     let model: StoryboardModel
     let avPlayer = AVPlayer()
     private(set) var error: String?
@@ -14,6 +17,8 @@ final class StoryboardPlayer {
     private let folder: URL
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var isSeeking = false
+    @ObservationIgnored private var frame = 0
+    @ObservationIgnored private var wanted: Int?
     @ObservationIgnored private var loadedClips: [Clip] = []
     @ObservationIgnored private var video: ComposedStoryboard?
 
@@ -21,6 +26,7 @@ final class StoryboardPlayer {
         self.model = model
         self.folder = folder
         avPlayer.actionAtItemEnd = .pause
+        avPlayer.automaticallyWaitsToMinimizeStalling = false
         timeObserver = avPlayer.addPeriodicTimeObserver(
             forInterval: StoryboardComposer.time(frame: 1), queue: .main
         ) { [weak self] time in
@@ -41,14 +47,36 @@ final class StoryboardPlayer {
     // MARK: - Commands
 
     func togglePlaying() {
-        setPlaying(!model.isPlaying)
+        model.togglePlaying()
+        matchPlaying()
         if model.isPlaying {
             seek(toFrame: model.timeline.leadInFrame(forShot: model.currentIndex))
         }
     }
 
+    /// Changes the speed, or pauses.
+    func changeSpeed(_ change: () -> Void) {
+        change()
+        matchPlaying()
+        guard !isSeeking, avPlayer.currentItem != nil else { return }
+        avPlayer.rate = Float(model.rate)
+        // Playback can stop between two frames, and the next step would then show the same picture again.
+        if model.isPaused { seek(toFrame: StoryboardComposer.frame(at: avPlayer.currentTime())) }
+    }
+
+    /// Pauses, and moves within the shot, or within the whole video while playing all of it.
+    func step(by frames: Int) {
+        changeSpeed(model.pause)
+        let timeline = model.timeline
+        let range = model.isPlaying ? 0 ..< timeline.totalFrames : timeline.frames(ofShot: model.currentIndex)
+        let target = min(max(frame + frames, range.lowerBound), range.upperBound - 1)
+        model.go(to: timeline.shot(atFrame: target))
+        seek(toFrame: target)
+    }
+
     func show(_ index: Int) {
-        model.go(to: index)
+        model.show(index)
+        matchPlaying()
         seekToCurrentShot()
     }
 
@@ -89,6 +117,7 @@ final class StoryboardPlayer {
             guard clips == loadedClips else { return }
             self.video = video
             avPlayer.replaceCurrentItem(with: AVPlayerItem(asset: video.asset))
+            isSeeking = false
             matchPlaying()
             error = nil
             seekToCurrentShot()
@@ -105,19 +134,20 @@ final class StoryboardPlayer {
     }
 
     /// Dissolves and music belong to Play. A repeating shot is silent and shows nothing of its neighbors.
+    /// Music is only worth hearing at normal speed.
     private func matchPlaying() {
-        avPlayer.isMuted = !model.isPlaying
-        avPlayer.currentItem?.videoComposition = model.isPlaying ? video?.dissolves : video?.cuts
+        avPlayer.isMuted = !model.isPlaying || model.rate != 1
+        let look = model.isPlaying ? video?.dissolves : video?.cuts
+        if avPlayer.currentItem?.videoComposition !== look { avPlayer.currentItem?.videoComposition = look }
     }
 
     // MARK: - Following the video
 
     private func reached(_ time: CMTime) {
-        guard !isSeeking, avPlayer.currentItem != nil else { return }
+        guard !isSeeking, !model.isPaused, avPlayer.currentItem != nil else { return }
+        frame = StoryboardComposer.frame(at: time)
         let step = model.timeline.step(
-            atFrame: StoryboardComposer.frame(at: time),
-            currentShot: model.currentIndex,
-            isPlaying: model.isPlaying
+            atFrame: frame, currentShot: model.currentIndex, isPlaying: model.isPlaying, speed: model.rate
         )
         switch step {
         case let .show(index):
@@ -130,18 +160,34 @@ final class StoryboardPlayer {
     }
 
     private func seekToCurrentShot() {
-        seek(toFrame: model.timeline.startFrame(ofShot: model.currentIndex))
+        seek(toFrame: model.timeline.repeatFrame(ofShot: model.currentIndex, speed: model.rate))
     }
 
+    /// Shows an exact frame. While one seek runs, only the newest request waits, so holding a key keeps up.
     private func seek(toFrame frame: Int) {
+        self.frame = frame
+        guard avPlayer.currentItem != nil else { return }
+        wanted = frame
+        guard !isSeeking else { return }
         isSeeking = true
-        let time = StoryboardComposer.time(frame: frame)
-        avPlayer.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
-            // An unfinished seek was replaced by a newer one, which will finish instead.
-            guard finished else { return }
+        seekToWanted()
+    }
+
+    private func seekToWanted() {
+        guard let frame = wanted, let item = avPlayer.currentItem else {
+            isSeeking = false
+            avPlayer.rate = Float(model.rate)
+            return
+        }
+        wanted = nil
+        avPlayer.pause()
+        avPlayer.seek(
+            to: StoryboardComposer.time(frame: frame), toleranceBefore: .zero, toleranceAfter: .zero
+        ) { [weak self] _ in
             Task { @MainActor in
-                self?.isSeeking = false
-                self?.avPlayer.play()
+                // A reloaded video starts over.
+                guard let self, self.avPlayer.currentItem === item else { return }
+                self.seekToWanted()
             }
         }
     }
