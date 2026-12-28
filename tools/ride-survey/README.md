@@ -34,12 +34,13 @@ Paths are relative to the settings file.
 - `planned` routes are optional GPX files. The report says how much of the ride followed each one.
 - `fill_from` is the planned route that fills in missing stretches. Leave it out unless the report says something is missing and you rode that route.
 - `places` are optional [USGS lists of place names](https://www.usgs.gov/us-board-on-geographic-names/download-gnis-data), for one state each.
-- `camera_fast` corrects the GoPro's clock, in seconds. Use a minus sign if it is slow.
+- `camera_fast`, `drone_fast` and `phone_fast` correct the clocks of the GoPro, the drone and the phone, in seconds. Use a minus sign for a slow one. `phone_fast` moves the photos too.
 
 ## What the report shows
 
 - **Sources:** how many of each, and the files it could not use or that have no time
-- **Clocks:** how far off the GoPro is, and how that was found
+- **Clocks:** how far off the GoPro and the drone are, and how that was found
+- **Drone clips:** size, quality and flight data of each one, and which may be compressed copies
 - **The ride:** miles, time, heights and a profile
 - **Stops and missing stretches.** A pause in the ride file is a stop only if the place and height stayed about the same. Otherwise the ride went on without being recorded.
 - **Planned routes** and **places passed**
@@ -75,7 +76,21 @@ The ride file's clock is the reference.
 3. If no clip has GPS, the shaking of the camera is matched to the speed of the bike. On three rides with GPS, this was within about a second of the right answer.
 4. If the match is not clear, the report says so. Compare a clip with a photo of the same moment, and set `camera_fast`.
 
-Drone and phone files hold their own time, which is used as it is. The local time in a drone's filename can be an hour off, so it is ignored.
+The drone's clock is found in another way, from the flight data inside its clips:
+
+1. For each clip, the report tries every clock error up to 5 minutes either way, and picks the one that puts the drone closest to the rider.
+2. A clip counts only if that brings the drone within 30 m, and no very different error is nearly as good. So it takes a clip of the drone following a moving bike. Clips made at a stop say nothing about the clock.
+3. If the clips that count differ by more than 10 seconds, or there are none, the report says the error is not known. Compare a clip with a photo, and set `drone_fast`.
+
+**This is good to a few seconds, not better,** because the drone flies a little ahead of the rider or behind. On two rides, the drone's clock was about 3 seconds slow.
+
+The time in a drone's file is used, not the local time in its filename, which can be an hour off. Phone times are used as they are, because phones set their own clocks.
+
+## Checking drone clips
+
+An app or a website can hand you a smaller copy of a clip. The report warns about a clip that is smaller than 4K, has less than 20 megabits a second, or has lost its flight data. Clips straight from a DJI Neo 2 had 25 to 65 megabits a second. If you see a warning, look for the original on the drone before you edit.
+
+Flight data can be inside the clip, in an `.SRT` file beside it, or both. Only the data inside the clip is used for the clock. "Without places" means the drone did not know where it was.
 
 ## Contact sheets
 
@@ -89,7 +104,7 @@ After the contact sheets, make a list of the moments that look good. `clips` sho
 
 - A moment is a clip and where to start: `448:24` is 24 seconds into the clip whose name ends in 448, and `448:1:30` is a minute and a half in. For a drone clip, use its number, such as `0019`.
 - They are shown in the order given, 30 to a sheet, in `sheets/clips-1.jpg` and so on. The next run replaces them. Forty moments take about 25 seconds.
-- The speed comes from the bike computer, at the time the clip gives. It is 0 while the computer was paused, and can be wrong for a drone or phone whose clock is off.
+- The speed comes from the bike computer, at the time the clip gives. It is 0 while the computer was paused, and can be wrong for a drone or phone whose clock is off by more than a few seconds.
 
 ## Code
 
@@ -100,6 +115,7 @@ After the contact sheets, make a list of the moments that look good. `clips` sho
 | `join.py` | Fills in missing stretches from the planned route |
 | `camera.py` | Clip times, the clock and hits |
 | `gpmf.py` | Reads the GoPro's telemetry |
+| `dji.py` | Reads the drone's flight data |
 | `sheets.py` | Contact sheets and previews |
 
 `just test` runs the tests.

@@ -33,7 +33,8 @@ import sheets
 from camera import ClockError
 from ride import METERS_PER_DEGREE, METERS_PER_MILE, Ride, SurveyError, read_rides
 
-KEYS = {"time_zone", "media", "rides", "planned", "places", "camera_fast", "fill_from"}
+KEYS = {"time_zone", "media", "rides", "planned", "places", "camera_fast", "drone_fast", "phone_fast",
+        "fill_from"}
 GOPRO, DRONE = re.compile(r"G[XH]\d{6}$"), re.compile(r"dji", re.IGNORECASE)
 VIDEOS, PHOTOS = (".mp4", ".mov"), (".jpg", ".jpeg", ".heic", ".png")
 KINDS = ("gopro", "drone", "phone")
@@ -65,7 +66,7 @@ class Day:
     live: int  # short clips that belong to a photo
     unused: list
     ride: Ride | None
-    clock: ClockError
+    clocks: dict  # the error of each kind of camera
     planned: list
     places: list
     fills: list
@@ -119,24 +120,36 @@ def survey(settings_path):
 
     gopros = [clip for clip in clips if clip.kind == "gopro"]
     if "camera_fast" in settings:
-        clock = ClockError(settings["camera_fast"], "from the settings", True)
+        clock = from_settings(settings["camera_fast"])
         for clip in gopros:
             clip.gps_start = None
     else:
         clock = camera.clock_error(gopros, ride)
     camera.place(gopros, clock.fast)
+    drones = [clip for clip in clips if clip.kind == "drone"]
+    clocks = {"gopro": clock,
+              "drone": from_settings(settings["drone_fast"]) if "drone_fast" in settings
+              else camera.drone_clock_error(drones, ride),
+              "phone": from_settings(settings.get("phone_fast", 0))}
     for clip in clips:
-        if clip.kind != "gopro":
-            clip.start = clip.created
+        if clip.kind != "gopro" and clip.created is not None:
+            clip.start = clip.created - clocks[clip.kind].fast
+    for photo in photos:
+        if photo.start is not None:
+            photo.start -= clocks["phone"].fast
     fills = []
     if settings.get("fill_from"):
         if not ride:
             raise SurveyError("fill_from needs a ride file to fill")
         ride, fills = join.fill(ride, folder / settings["fill_from"], photos)
         join.draw(ride, folder / settings["fill_from"], photos, folder / "joined.png")
-    return Day(folder, zone, in_order(clips), in_order(photos), len(live), unused, ride, clock,
+    return Day(folder, zone, in_order(clips), in_order(photos), len(live), unused, ride, clocks,
                [folder / name for name in settings.get("planned", [])],
                read_places([folder / name for name in settings.get("places", [])]), fills)
+
+
+def from_settings(fast):
+    return ClockError(fast, "from the settings", True)
 
 
 def in_order(sources):
@@ -166,7 +179,8 @@ def sort_files(folder, names):
             else:
                 videos.append((path, "gopro" if GOPRO.match(path.stem) else "drone" if DRONE.match(path.stem)
                                else "phone"))
-    return videos, pictures, unused
+    subtitles = {f"{path.stem}.srt".lower() for path, kind in videos if kind == "drone"}
+    return videos, pictures, [name for name in unused if name.lower() not in subtitles]
 
 
 def read_photo(path, copies, zone):
@@ -216,6 +230,7 @@ def measure(settings_path):
     """Write the report, the measurements and the route."""
     day = survey(settings_path)
     parts = [sources(day), clock(day)]
+    parts += [drone_clips(day)] if day.of("drone") else []
     if day.ride:
         parts += [ride_summary(day), pauses(day)]
         parts += [planned_routes(day)] if day.planned else []
@@ -225,7 +240,9 @@ def measure(settings_path):
     report = "\n\n".join(parts) + "\n"
     (day.folder / "report.md").write_text(report)
     (day.folder / "measurements.json").write_text(json.dumps({
-        "camera_fast": day.clock.fast,
+        "camera_fast": day.clocks["gopro"].fast,
+        "drone_fast": day.clocks["drone"].fast,
+        "phone_fast": day.clocks["phone"].fast,
         "clips": [{"name": clip.name, "kind": clip.kind, "source": str(clip.path), "start": clip.start,
                    "seconds": clip.seconds, "moving": moving(day, clip), "peaks": clip.peaks.round(2).tolist(),
                    "shakes": clip.shakes.round(3).tolist()} for clip in day.clips],
@@ -269,13 +286,38 @@ def sources(day):
 
 
 def clock(day):
-    if not day.of("gopro"):
-        return "## Clocks\n\nNo GoPro clips."
-    fast = day.clock.fast
-    found = f"The GoPro's clock is {abs(fast):.1f} seconds {'fast' if fast >= 0 else 'slow'}, {day.clock.how}." \
-        if day.clock.sure else f"**The GoPro's clock error is {day.clock.how}.** Its times below may be off."
-    return (f"## Clocks\n\n{found} If that looks wrong, set `camera_fast` in the settings.\n\n"
-            "Drone and phone times are as the files give them.")
+    lines = ["## Clocks", ""]
+    for kind, name, setting in (("gopro", "GoPro", "camera_fast"), ("drone", "drone", "drone_fast")):
+        if day.of(kind):
+            error = day.clocks[kind]
+            found = clock_found(name, error) if error.sure \
+                else f"**The {name}'s clock error is {error.how}.** Its times below may be off."
+            lines.append(f"- {found} If that looks wrong, set `{setting}` in the settings.")
+    if day.of("phone") or day.photos:
+        phone = day.clocks["phone"]
+        lines.append("- " + (clock_found("phone", phone) if phone.fast else "Phone times are as the files give them. "
+                             "If they look wrong, set `phone_fast` in the settings."))
+    return "\n".join(lines)
+
+
+def clock_found(name, error):
+    return f"The {name}'s clock is {abs(error.fast):.1f} seconds {'fast' if error.fast >= 0 else 'slow'}, {error.how}."
+
+
+def drone_clips(day):
+    """Whether each clip came straight from the drone, or lost quality on the way."""
+    rows = []
+    for clip in day.of("drone"):
+        signs = camera.signs_of_compression(clip)
+        rows.append([clip.name, f"{clip.width}x{clip.height}", f"{clip.rate:.0f}", flight_data(clip),
+                     f"**May be a compressed copy:** {', '.join(signs)}" if signs else ""])
+    return "## Drone clips\n\n" + table(["Clip", "Size", "Mbps", "Flight data", "Check"], rows)
+
+
+def flight_data(clip):
+    subtitles = any(clip.path.with_suffix(ending).exists() for ending in (".SRT", ".srt"))
+    found = ["in the clip" + ("" if len(clip.places) else ", without places")] if clip.flight_data else []
+    return " and ".join(found + [".SRT"] * subtitles) or "none"
 
 
 def ride_summary(day):

@@ -14,6 +14,7 @@ import sheets
 import survey
 from ride import SurveyError
 from test_camera import second
+from test_dji import flight
 from test_ride import NORTH, write_fit
 
 START = datetime(2024, 5, 1, 15, tzinfo=timezone.utc).timestamp()  # 9:00 in Denver
@@ -137,6 +138,35 @@ class SurveyTest(unittest.TestCase):
 
     def test_a_correction_in_the_settings_wins(self):
         self.assertRegex(self.line(self.report(camera_fast=90), "GX010001"), "09:00:00")
+
+    def test_corrects_the_clock_of_the_drone_and_the_phone(self):
+        report = self.report(drone_fast=-60, phone_fast=100)
+
+        self.assertRegex(self.line(report, "dji_0001"), "09:11:00")
+        self.assertRegex(self.line(report, "IMG_0001"), "09:18:20")
+        self.assertRegex(self.line(report, "IMG_0002"), "09:20:00")
+        self.assertRegex(report, "drone's clock is 60.0 seconds slow, from the settings")
+        self.assertRegex(report, "phone's clock is 100.0 seconds fast, from the settings")
+
+    def test_measures_the_clock_of_a_drone_that_followed_the_rider(self):
+        beside = [(38 + 5 * (600 + 20 + n / 3) * NORTH, -108) for n in range(15)]
+        (self.root / "telemetry/dji_0001.djmd").write_bytes(flight(beside))
+        report = self.report()
+
+        self.assertRegex(report, "drone's clock is 20.0 seconds slow")
+        self.assertRegex(self.line(report, "dji_0001"), "09:10:20")
+        self.assertEqual(json.loads((self.root / "measurements.json").read_text())["drone_fast"], -20)
+
+    def test_checks_every_drone_clip(self):
+        (self.root / "telemetry/dji_0001.djmd").write_bytes(flight([(38, -108)] * 15))
+        (self.media / "dji_0001.SRT").write_text("")
+        self.addCleanup((self.media / "dji_0001.SRT").unlink)
+        report = self.report()
+
+        self.assertRegex(report.split("## Drone clips")[1],
+                         r"\| dji_0001 \| 320x180 \| \d+ \| in the clip and \.SRT \| "
+                         r"\*\*May be a compressed copy:\*\* smaller")
+        self.assertNotRegex(report, "Not used.*dji_0001.SRT")
 
     def test_works_without_a_ride_file(self):
         self.assertRegex(self.line(self.report(rides=[]), "dji_0001"), "09:10:00")

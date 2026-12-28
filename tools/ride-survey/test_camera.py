@@ -8,7 +8,7 @@ import numpy as np
 import camera
 import gpmf
 from camera import Clip
-from test_ride import make_ride
+from test_ride import NORTH, make_ride
 
 EPOCH = datetime(2000, 1, 1, tzinfo=timezone.utc).timestamp()
 
@@ -97,6 +97,52 @@ class ClockTest(unittest.TestCase):
         camera.place(clips, 32)
 
         self.assertEqual([made.start for made in clips], [1000, 1700, 4100, None])
+
+
+def flown(ridden, created, seconds, fast, ahead=0.0):
+    """A drone clip beside the rider, by a clock that is this many seconds fast."""
+    made = Clip("dji_0001", "drone", Path("dji_0001.mp4"), created, seconds, "")
+    offsets = np.arange(0, seconds, 1 / 3)
+    lats = np.interp(created - fast + offsets, ridden.times, ridden.lats) + ahead * NORTH
+    made.places = np.column_stack([offsets, lats, np.full(len(offsets), -108)])
+    return made
+
+
+class DroneClockTest(unittest.TestCase):
+    RIDE = make_ride((1000, 100, 5, 0), (1160, 200, 4, 0))
+
+    def test_finds_the_clock_from_where_the_drone_flew(self):
+        error = camera.drone_clock_error([flown(self.RIDE, 1200, 60, -20, ahead=4), flown(self.RIDE, 1020, 40, -20)],
+                                         self.RIDE)
+
+        self.assertAlmostEqual(error.fast, -20, delta=1)
+        self.assertTrue(error.sure)
+        self.assertIn("2 clips", error.how)
+
+    def test_a_clip_from_a_stop_says_nothing(self):
+        for seconds in (5, 30):
+            standing = flown(self.RIDE, 1110, seconds, 0)
+            self.assertFalse(camera.drone_clock_error([standing], self.RIDE).sure)
+
+        moving = flown(self.RIDE, 1200, 60, 5)
+        self.assertIn("1 clip,", camera.drone_clock_error([standing, moving], self.RIDE).how)
+
+    def test_says_when_it_does_not_know(self):
+        far, bare = flown(self.RIDE, 1200, 60, 0, ahead=5000), Clip("dji_1", "drone", Path("a"), 1200, 60, "")
+        disagree = [flown(self.RIDE, 1200, 60, 0), flown(self.RIDE, 1250, 60, 40)]
+        for clips, ridden in (([far], self.RIDE), ([bare], self.RIDE), (disagree, self.RIDE), ([], self.RIDE),
+                              (disagree[:1], None)):
+            error = camera.drone_clock_error(clips, ridden)
+            self.assertEqual((error.fast, error.sure), (0, False))
+
+
+class CompressedTest(unittest.TestCase):
+    def test_names_the_signs_of_a_compressed_copy(self):
+        good = dict(width=3840, height=2160, rate=35.0, flight_data=True)
+        for changes, signs in (({}, []), ({"width": 1920, "height": 1080}, ["smaller than 4K"]),
+                               ({"rate": 8.0}, ["only 8 Mbps"]), ({"flight_data": False}, ["no flight data"])):
+            made = Clip("dji_0001", "drone", Path("a"), 0, 60, "", **(good | changes))
+            self.assertEqual(camera.signs_of_compression(made), signs)
 
 
 class ImpactTest(unittest.TestCase):
