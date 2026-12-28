@@ -1,6 +1,6 @@
 # Design: from ride folder to finished video
 
-**Status:** Draft. The first step, the [storyboard viewer](../tools/storyboard-viewer/README.md), is being built. The rest is not approved yet.
+**Status:** Draft. The [storyboard viewer](../tools/storyboard-viewer/README.md) and the [maps](../tools/maps/README.md) are built. The rest is not approved yet.
 
 This describes a tool that does what the scripts for five trip videos did, without rewriting them for each ride. The reasons are in [the trip reflection](trip-reflection.md) and [decisions](decisions/README.md). Points marked **Proposed** are suggestions that nobody has agreed to yet.
 
@@ -211,4 +211,3 @@ Steps 2 and 3 have a clear test: the finished videos already exist, so the new v
 
 1. How long is too long for a 4K render that runs unattended?
 2. Should review happen on the Mac only, or also on an iPad?
-3. Is the complete trip video the right first real use?
