@@ -38,6 +38,24 @@ class SpreadTest(unittest.TestCase):
             self.assertTrue(all(moving[int(moment["start"]):int(moment["end"])]))
             self.assertLess(moment["end"], 400)
 
+    def test_picks_the_bumpiest_riding_in_the_middle_half_of_each_part(self):
+        made = footage(seconds=306)  # 30 parts, with starts from 1 to 10, 11 to 20 and so on
+        made.peaks[33:38] = 2
+        made.peaks[61] = 3  # only reached from the edge of its part
+        starts = [moment["start"] for moment in suggest([], made)]
+
+        self.assertEqual(len(starts), 30)
+        self.assertEqual(starts[3], 33)
+        self.assertEqual(starts[6], 66)
+
+    def test_bumps_never_make_clips_overlap(self):
+        made = footage(seconds=306)
+        made.peaks = np.random.default_rng(1).uniform(1, 3, 306)
+        starts = [moment["start"] for moment in suggest([], made)]
+
+        self.assertEqual(len(starts), 30)
+        self.assertGreaterEqual(min(np.diff(starts)), 5)
+
     def test_a_short_ride_gets_fewer_and_they_never_overlap(self):
         starts = [moment["start"] for moment in suggest([], footage(seconds=60))]
 

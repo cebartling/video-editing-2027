@@ -1,4 +1,4 @@
-"""The moment log: clips spread evenly over the riding time, every suspected crash, and what was decided about them."""
+"""The moment log: bumpy clips spread over the riding time, every suspected crash, and what was decided about them."""
 import json
 from itertools import takewhile
 
@@ -66,9 +66,12 @@ def suggest(log, rides):
             continue
         free = [spot for spot in part if not any(overlaps(moment, *spot) for moment in log)]
         if free:
-            middle = part[len(part) // 2]
-            clip, second = min(free, key=lambda spot: (-from_rejected(here, *spot), spot[0] is not middle[0],
-                                                       abs(spot[1] - middle[1])))
+            middle, edge = part[len(part) // 2], len(part) // 4
+            if not here:  # staying off the edges keeps clips from neighboring parts well apart
+                inner = {(clip.path.name, second) for clip, second in part[edge:len(part) - edge]}
+                free = [spot for spot in free if (spot[0].path.name, spot[1]) in inner] or free
+            clip, second = min(free, key=lambda spot: (-from_rejected(here, *spot), -bumpiness(*spot),
+                                                       spot[0] is not middle[0], abs(spot[1] - middle[1])))
             add(log, clip, second, second + LENGTH, "Riding", "Riding time")
     return log
 
@@ -95,6 +98,11 @@ def from_rejected(rejected, clip, second):
     """Seconds to the nearest rejected clip, because what was wrong there may still be in the picture."""
     return min((abs(moment["start"] - second) for moment in rejected if moment["recording"] == clip.path.name),
                default=0)
+
+
+def bumpiness(clip, second):
+    """The hardest hits in a clip's seconds, added up, because the best parts of a ride are often rocky."""
+    return clip.peaks[second:second + LENGTH].sum()
 
 
 def describe(hit, moving):

@@ -109,7 +109,7 @@ After the contact sheets, make a list of the moments that look good. `clips` sho
 
 ## Suggesting moments
 
-`moments` suggests about 60 five-second GoPro clips, and every suspected crash. It does not look for the best seconds. It spreads clips evenly over the time the bike was moving, because on a good ride most of that is worth using. It needs a ride file.
+`moments` suggests about 60 five-second GoPro clips, and every suspected crash. It divides the time the bike was moving into equal parts, because on a good ride most of that is worth using, and takes the bumpiest five seconds from the middle half of each part. It needs a ride file.
 
 **It has worked on two rides.** The goal was for the rider to keep 40 of the 60 clips:
 
@@ -122,7 +122,9 @@ After the contact sheets, make a list of the moments that look good. `clips` sho
 
 For the second ride, the rider marked 16 minutes of footage before seeing any suggestions. They had already made a video from that ride, so they knew the footage.
 
-**It does not find the best parts.** Only 5 of the 29 highlights the rider marked were in a suggested clip. Highlights were bumpier than the rest of the ride, which might help find them, but nothing uses that yet. To choose highlights yourself, use the [footage marker](../footage-marker/README.md).
+Both tests took the middle of each part, not the bumpiest spot.
+
+**It still misses many of the best parts.** On the second ride, 29% of the suggested footage was in the highlights the rider marked. Taking the bumpiest spots raises that to 51%, and random spots would average 37%. That comes from the same marks that gave us the idea, so it needs a test on another ride. Smooth highlights, such as berms, are easy to miss. To choose highlights yourself, use the [footage marker](../footage-marker/README.md).
 
 1. Run `moments`. It writes the log, `moments.json`, and stills of every clip nobody has checked, in `sheets/moments-1.jpg` and so on.
 2. Look at the stills, or let the agent do it. In the log, set `checked` to true, and give the clip a `title` and a `type`: action, scenery, people or story. Reject a clip with a motor vehicle, a hidden trail, haze or a hose across the picture: set `status` to `rejected`, `decided_by` to `agent`, and say why in `note`.
