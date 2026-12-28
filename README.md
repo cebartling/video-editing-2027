@@ -8,7 +8,13 @@ There are two Mac apps for looking at footage and deciding what is good, and Pyt
 - **A coding agent**, such as Claude Code, suggests the story and the shots, and runs the tools.
 - **The tools** do the measuring and rendering. They make no creative choices.
 
+![The Footage Marker window: recordings on the left, the video, and a timeline with one good part and three highlights](tools/footage-marker/documentation/images/footage-marker-001.jpg)
+
+*Footage Marker: step through each recording and mark the good parts, the highlights and the parts to leave out.*
+
 ![The Storyboard Viewer window: the video, the playback and rating buttons below it, and a strip of shots colored by rating](tools/storyboard-viewer/documentation/images/storyboard-viewer-001.jpg)
+
+*Storyboard Viewer: play the shots in order and rate the ones you like.*
 
 ## From ride to video
 
