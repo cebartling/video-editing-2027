@@ -40,7 +40,7 @@ from camera import ClockError
 from ride import METERS_PER_DEGREE, METERS_PER_MILE, Ride, SurveyError, read_rides
 
 KEYS = {"time_zone", "media", "rides", "planned", "places", "camera_fast", "drone_fast", "phone_fast",
-        "fill_from"}
+        "fill_from", "clip_starts"}
 GOPRO, DRONE = re.compile(r"G[XH]\d{6}$"), re.compile(r"dji", re.IGNORECASE)
 VIDEOS, PHOTOS = (".mp4", ".mov"), (".jpg", ".jpeg", ".heic", ".png")
 KINDS = ("gopro", "drone", "phone")
@@ -76,6 +76,7 @@ class Day:
     planned: list
     places: list
     fills: list
+    set_by_hand: int  # clips whose start is in the settings
 
     def clock_time(self, time, form="%H:%M:%S"):
         return datetime.fromtimestamp(round(time), self.zone).strftime(form)
@@ -124,7 +125,8 @@ def survey(settings_path):
                               [video for video in videos if video[0] not in live]))
         photos = list(pool.map(lambda path: read_photo(path, copies, zone), pictures))
 
-    gopros = [clip for clip in clips if clip.kind == "gopro"]
+    starts = read_starts(settings.get("clip_starts", {}), clips, zone)
+    gopros = [clip for clip in clips if clip.kind == "gopro" and clip.name not in starts]
     if "camera_fast" in settings:
         clock = from_settings(settings["camera_fast"])
         for clip in gopros:
@@ -132,7 +134,7 @@ def survey(settings_path):
     else:
         clock = camera.clock_error(gopros, ride)
     camera.place(gopros, clock.fast)
-    drones = [clip for clip in clips if clip.kind == "drone"]
+    drones = [clip for clip in clips if clip.kind == "drone" and clip.name not in starts]
     clocks = {"gopro": clock,
               "drone": from_settings(settings["drone_fast"]) if "drone_fast" in settings
               else camera.drone_clock_error(drones, ride),
@@ -140,6 +142,7 @@ def survey(settings_path):
     for clip in clips:
         if clip.kind != "gopro" and clip.created is not None:
             clip.start = clip.created - clocks[clip.kind].fast
+        clip.start = starts.get(clip.name, clip.start)
     for photo in photos:
         if photo.start is not None:
             photo.start -= clocks["phone"].fast
@@ -151,7 +154,20 @@ def survey(settings_path):
         join.draw(ride, folder / settings["fill_from"], photos, folder / "joined.png")
     return Day(folder, zone, in_order(clips), in_order(photos), len(live), unused, ride, clocks,
                [folder / name for name in settings.get("planned", [])],
-               read_places([folder / name for name in settings.get("places", [])]), fills)
+               read_places([folder / name for name in settings.get("places", [])]), fills, len(starts))
+
+
+def read_starts(starts, clips, zone):
+    """The clips whose start is in the settings, for a camera that lost its clock."""
+    if unknown := set(starts) - {clip.name for clip in clips}:
+        raise SurveyError(f"clip_starts: no clip is called {', '.join(sorted(unknown))}")
+    found = {}
+    for name, start in starts.items():
+        try:
+            found[name] = datetime.fromisoformat(start).replace(tzinfo=zone).timestamp()
+        except ValueError as error:
+            raise SurveyError(f"clip_starts: {start} is not a date and time, like 2024-05-01 09:05:00") from error
+    return found
 
 
 def from_settings(fast):
@@ -299,6 +315,9 @@ def clock(day):
             found = clock_found(name, error) if error.sure \
                 else f"**The {name}'s clock error is {error.how}.** Its times below may be off."
             lines.append(f"- {found} If that looks wrong, set `{setting}` in the settings.")
+    if day.set_by_hand:
+        lines.append(f"- The start of {day.set_by_hand} clip{'s' if day.set_by_hand > 1 else ''} is from the settings, "
+                     "in `clip_starts`.")
     if day.of("phone") or day.photos:
         phone = day.clocks["phone"]
         lines.append("- " + (clock_found("phone", phone) if phone.fast else "Phone times are as the files give them. "

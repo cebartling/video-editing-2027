@@ -139,6 +139,18 @@ class SurveyTest(unittest.TestCase):
     def test_a_correction_in_the_settings_wins(self):
         self.assertRegex(self.line(self.report(camera_fast=90), "GX010001"), "09:00:00")
 
+    def test_a_start_in_the_settings_wins_for_that_clip(self):
+        report = self.report(camera_fast=90, clip_starts={"GX010001": "2024-05-01 09:05:00",
+                                                          "dji_0001": "2024-05-01 09:15:00"})
+
+        self.assertRegex(self.line(report, "GX010001"), "09:05:00")
+        self.assertRegex(self.line(report, "dji_0001"), "09:15:00")
+        self.assertRegex(self.line(report, "IMG_0001"), "09:20:00")
+        self.assertIn("The start of 2 clips is from the settings", report)
+
+    def test_a_clip_with_a_start_does_not_set_the_clock(self):
+        self.assertNotIn("from the GPS", self.report(clip_starts={"GX010001": "2024-05-01 09:05:00"}))
+
     def test_corrects_the_clock_of_the_drone_and_the_phone(self):
         report = self.report(drone_fast=-60, phone_fast=100)
 
@@ -294,6 +306,8 @@ class SurveyTest(unittest.TestCase):
             ({"time_zone": None}, "time_zone is missing"),
             ({"medias": []}, "unknown setting: medias"),
             ({"rides": ["gone.fit"]}, "gone.fit"),
+            ({"clip_starts": {"GX019999": "2024-05-01 09:05:00"}}, "clip_starts: no clip is called GX019999"),
+            ({"clip_starts": {"GX010001": "nine"}}, "clip_starts: nine is not a date and time"),
         ):
             with self.subTest(message), self.assertRaisesRegex(SurveyError, message):
                 survey.measure(self.settings(**change))

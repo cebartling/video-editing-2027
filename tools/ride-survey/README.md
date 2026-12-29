@@ -37,6 +37,7 @@ Paths are relative to the settings file.
 - `fill_from` is the planned route that fills in missing stretches. Leave it out unless the report says something is missing and you rode that route.
 - `places` are optional [USGS lists of place names](https://www.usgs.gov/us-board-on-geographic-names/download-gnis-data), for one state each.
 - `camera_fast`, `drone_fast` and `phone_fast` correct the clocks of the GoPro, the drone and the phone, in seconds. Use a minus sign for a slow one. `phone_fast` moves the photos too.
+- `clip_starts` says when single clips started, such as `{"GX010001": "2024-05-01 09:05:00"}`, in the time zone of the ride. Use it when the camera lost its clock, so that no one correction fits. It wins over GPS and the settings above. If the bike computer is in the picture, its clock and distance tell you when a clip was made.
 
 ## What the report shows
 
