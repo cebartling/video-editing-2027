@@ -250,6 +250,15 @@ class VideoTest(SourcesTest):
             self.assertEqual(image.size, (6 * 225, 400))
         self.assertEqual(self.segments(), [])
 
+    def test_the_sheet_holds_the_last_picture_of_a_map_as_long_as_its_shot(self):
+        ride_video.make_sheet(self.settings({"seconds": .5}, {"kind": "map", "source": "map.mp4", "seconds": 1.4},
+                                            {"seconds": .5}),
+                              self.root / "sheet.jpg")
+
+        with Image.open(self.root / "sheet.jpg") as image:
+            red, green, blue = image.getpixel((5 * 225 + 112, 200))
+        self.assertGreater(green, max(red, blue) + 50)
+
 
 class WideTest(SourcesTest):
     def test_a_title_has_the_same_shadow_as_a_caption(self):

@@ -398,7 +398,9 @@ def single_frame(shot, frame):
         image = still_frame(shot, still_drawing(shot), None, frame)
     else:
         if shot.kind == "map":
-            start, look = frame / FRAMES_PER_SECOND, moving(shot)[1]
+            last = count_frames(shot.source) - 1  # held through the dissolves
+            # Half a frame early, so rounding never skips the one we want.
+            start, look = max(0, min(frame, last) - .5) / FRAMES_PER_SECOND, moving(shot)[1]
         else:
             start, second = clip_time(shot, frame)
             look = crop(shot, center_at(shot.settings.get("center", .5), second))
