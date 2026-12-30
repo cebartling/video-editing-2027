@@ -60,6 +60,18 @@ Optional:
 
 **Seconds** are counted from the start of each map.
 
+### The grade and heights of a ride
+
+```sh
+uv run flat_map.py profile maps.json profile.json
+```
+
+This writes the heights and grades along today's route, for the [grade and elevation chart](../ride-video/README.md#the-grade-and-the-elevation-chart) in a video. Run `fetch` first.
+
+- Heights come from the USGS, as on the maps.
+- Grades come from the air pressure in a FIT file, over a tenth of a mile. The USGS measures the ground, so its grades are wrong on bridges and in tunnels. Changes while stopped are left out, because they are only the weather.
+- A GPX file has no air pressure here. Its grades come from the USGS, over 0.4 miles.
+
 ### Following the route
 
 ```json

@@ -87,6 +87,26 @@ The song is not edited here. Cut and mix it first, with [song-edit](../song-edit
 - `title` is shown on the first shot. Any shot can have its own `title` instead. Each line can have a `color` of `white` or `yellow`, a `font` of `heading` or `label`, and `left` to line it up on the left instead of the middle. In a widescreen title, a first line on the left gets an orange line under it.
 - `cover` uses the same title, unless it has its own `title`.
 
+### The grade and the elevation chart
+
+Widescreen clips can show how steep the trail is. First make the ride's profile with [maps](../maps/README.md#the-grade-and-heights-of-a-ride), and name it at the top of the settings:
+
+```json
+"profile": "profile.json"
+```
+
+Then give a shot these two settings:
+
+```json
+{ "id": "climb", "kind": "gopro", "source": "clip.MP4", "start": 12.5, "miles": [3.68, 3.7], "gauge": "grade" }
+```
+
+- `gauge` is `grade` for a small box at the lower left, or `chart` for the elevation of the whole ride across the bottom. The chart shows the mile, the height and the grade too.
+- `miles` are where the ride is when the shot starts and ends. Find them from the time of the clip and the bike computer's file.
+- The numbers change once a second, so they can be read.
+- Leave the gauge out when the time of a clip is a guess, because the grade would be wrong.
+- Captions stay at the top left, so both fit.
+
 ## Following a rider
 
 An upright crop shows less than a third of a widescreen clip, so a rider soon leaves it. `follow.py` finds a red helmet in every frame of a shot, and prints a `center` that moves smoothly with it:
@@ -123,6 +143,7 @@ It cannot tell whether a video is good. Watch it as well.
 | `ride_video.py` | The settings, lengths, crops, joining and commands |
 | `layouts.py` | What differs between widescreen and upright |
 | `pictures.py` | Photos, cards and words |
+| `gauge.py` | The grade and the elevation chart |
 | `follow.py` | Following a red helmet |
 | `check.py` | The checks |
 

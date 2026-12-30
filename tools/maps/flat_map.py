@@ -6,6 +6,7 @@
 
 usage: flat_map.py fetch SETTINGS
        flat_map.py names SETTINGS NAMES.txt [--near MILES]
+       flat_map.py profile SETTINGS OUT.json
        flat_map.py still SETTINGS MAP 1,8,15 [--width N]
        flat_map.py video SETTINGS MAP OUT.mp4 [--width N]
 
@@ -21,6 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
+import climb
 import output
 import relief
 from day_map import Day
@@ -142,7 +144,7 @@ def draw(seconds):
 def main(arguments=None):
     parser = argparse.ArgumentParser(description="Draw animated maps of a ride.")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name, extras in (("fetch", ()), ("names", ("names",)), ("still", ("map", "times")), ("video", ("map", "out"))):
+    for name, extras in (("fetch", ()), ("names", ("names",)), ("profile", ("out",)), ("still", ("map", "times")), ("video", ("map", "out"))):
         command = commands.add_parser(name)
         command.add_argument("settings", type=Path)
         for extra in extras:
@@ -160,6 +162,12 @@ def main(arguments=None):
             return 0
         if options.command == "names":
             list_names(Ride(options.settings), options.names, options.near)
+            return 0
+        if options.command == "profile":
+            ride = Ride(options.settings)
+            today = options.settings.parent / ride.settings["days"][-1]
+            Path(options.out).write_text(json.dumps(climb.profile(today, ride.strip_miles, ride.strip)) + "\n")
+            print(f"{options.out}: {ride.today.length:.1f} miles")
             return 0
         # Reads everything once here, so problems and callout videos are dealt with before the workers start.
         view = Ride(options.settings, options.width).map(options.map)

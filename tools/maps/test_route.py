@@ -13,12 +13,14 @@ MILE = 1 / 69.0934  # degrees of latitude
 
 
 def write_fit(path, points):
-    """A small FIT file. Points are latitude, longitude and meters; None is a record without a fix."""
-    body = struct.pack("<BBBHB", 0x40, 0, 0, 20, 4) + bytes([253, 4, 0x86, 0, 4, 0x85, 1, 4, 0x85, 5, 4, 0x86])
+    """A small FIT file. Points are latitude, longitude, meters and maybe a height; None is a record without a fix."""
+    body = struct.pack("<BBBHB", 0x40, 0, 0, 20, 5)
+    body += bytes([253, 4, 0x86, 0, 4, 0x85, 1, 4, 0x85, 5, 4, 0x86, 2, 2, 0x84])
     for second, point in enumerate(points):
-        lat, lon, meters = point or (None, None, 0)
+        lat, lon, meters, *height = point or (None, None, 0)
         place = [0x7FFFFFFF if value is None else round(value * 2 ** 31 / 180) for value in (lat, lon)]
-        body += struct.pack("<BIiiI", 0, 1_000_000_000 + second, *place, round(meters * 100))
+        height = round((height[0] + 500) * 5) if height else 0xFFFF
+        body += struct.pack("<BIiiIH", 0, 1_000_000_000 + second, *place, round(meters * 100), height)
     header = struct.pack("<BBHI4s", 14, 0x20, 2100, len(body), b".FIT")
     header += struct.pack("<H", checksum(header))
     path.write_bytes(header + body + struct.pack("<H", checksum(header + body)))

@@ -23,8 +23,10 @@ from pathlib import Path
 
 from PIL import Image
 
+import gauge
 import layouts
 import pictures
+from gauge import Gauge, GaugeError
 from layouts import LayoutError
 from pictures import WordsError, ease
 
@@ -35,7 +37,7 @@ SLOWED = .8  # drone and phone clips record about 30 frames a second; each frame
 CLIPS, SLOW_CLIPS = ("gopro", "drone", "phone"), ("drone", "phone")
 KINDS = (*CLIPS, "photo", "card", "map")
 KEYS = {"id", "kind", "source", "start", "center", "middle", "show", "beats", "seconds", "dissolve", "title",
-        "caption", "style", "top", "zoom", "backdrop", "backdrop_center", "blur"}
+        "caption", "style", "top", "zoom", "backdrop", "backdrop_center", "blur", "miles", "gauge"}
 BT709 = ["-color_range", "tv", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
 PRORES = ["-c:v", "prores_ks", "-profile:v", "3", *BT709]
 TO_VIDEO = "scale=out_color_matrix=bt709:out_range=tv,format=yuv422p10le"
@@ -56,6 +58,7 @@ class Shot:
     before: int  # frames added for the dissolve from the shot before
     frames: int  # with the added frames at both ends
     first: bool
+    gauge: Gauge | None = None
 
     def __post_init__(self):
         self.label = f"shot {self.settings['id']}"
@@ -80,10 +83,15 @@ class Shot:
         second, last = frame / FRAMES_PER_SECOND, self.frames / FRAMES_PER_SECOND
         return ease((second - appear) / over) * (1 - ease((second - (last - leave)) / gone))
 
+    def over(self, words, frame):
+        """What goes over a clip in one frame: the words while they show, and the gauge."""
+        shown = pictures.faded(words, self.shown(frame)) if words else None
+        return gauge.over(shown, self.gauge and self.gauge.picture((frame - self.before) / FRAMES_PER_SECOND))
+
     def digest(self):
         """A short name that changes when a setting, a source or this program does."""
-        files = [path for path in (self.source, self.backdrop) if path]
-        code = [Path(__file__), *(Path(module.__file__) for module in (layouts, pictures, sys.modules["drawing"]))]
+        files = [path for path in (self.source, self.backdrop, self.gauge and self.gauge.profile.path) if path]
+        code = [Path(__file__), *(Path(module.__file__) for module in (gauge, layouts, pictures, sys.modules["drawing"]))]
         key = [self.settings, self.layout.name, self.layout.size, self.before, self.frames, self.first,
                [(str(path.resolve()), path.stat().st_mtime_ns) for path in files],
                [hashlib.sha256(path.read_bytes()).hexdigest() for path in code]]
@@ -181,6 +189,10 @@ def read_shots(folder, settings, song, layout):
         if not 0 < shot.get("show", 1) <= 1:
             raise VideoError(f"{label}: show must be more than 0 and at most 1")
 
+        if "gauge" in shot:
+            check_gauge(label, shot, settings, layout)
+
+    profile = read_profile(folder, settings)
     beats = settings["music"].get("beats", [])
     if isinstance(beats, str):
         beats = json.loads(existing(folder, beats, "music").read_text())["beats"]
@@ -195,9 +207,36 @@ def read_shots(folder, settings, song, layout):
         shots.append(Shot(shot, layout, existing(folder, shot["source"].replace("{width}", str(layout.size[0])), label),
                           existing(folder, shot["backdrop"], label) if "backdrop" in shot else None,
                           before, before + frames[number + 1] - frames[number] + after,
-                          number == 0))
+                          number == 0,
+                          Gauge(shot["gauge"], profile, shot["miles"],
+                                (frames[number + 1] - frames[number]) / FRAMES_PER_SECOND, layout)
+                          if "gauge" in shot else None))
         shots[-1].words()  # finds words that do not fit before anything is rendered
     return shots, frames
+
+
+def check_gauge(label, shot, settings, layout):
+    if shot["gauge"] not in gauge.KINDS:
+        raise VideoError(f"{label}: {shot['gauge']} is not a gauge; use {' or '.join(gauge.KINDS)}")
+    if shot["kind"] not in CLIPS:
+        raise VideoError(f"{label}: only clips can have a gauge")
+    if layout.name != "wide":
+        raise VideoError(f"{label}: an upright video has no gauges")
+    if "profile" not in settings:
+        raise VideoError(f"{label}: a gauge needs a profile")
+    if "miles" not in shot:
+        raise VideoError(f"{label}: a gauge needs miles")
+    if len(shot["miles"]) != 2:
+        raise VideoError(f"{label}: miles are where the shot starts and ends")
+
+
+def read_profile(folder, settings):
+    if "profile" not in settings:
+        return None
+    try:
+        return gauge.Profile.read(existing(folder, settings["profile"], "profile"))
+    except GaugeError as error:
+        raise VideoError(str(error)) from error
 
 
 def make_video(settings_path, out, width=None):
@@ -233,10 +272,10 @@ def render(shot, target):
         images = still_frames(shot, words)
     else:
         command, look = moving(shot)
-        if words:
+        if words or shot.gauge:
             command += [*raw, "-pix_fmt", "rgba", "-i", "-", "-filter_complex",
                         f"[0:v]{look}[shot];[shot][1:v]overlay=format=yuv422p10,format=yuv422p10le"]
-            images = (pictures.faded(words, shot.shown(frame)).tobytes() for frame in range(shot.frames))
+            images = (shot.over(words, frame).tobytes() for frame in range(shot.frames))
         else:
             command += ["-vf", look]
             images = ()
@@ -410,6 +449,8 @@ def single_frame(shot, frame):
         if not raw:
             raise VideoError(f"{shot.label}: {shot.source.name} has nothing at {start:.1f} seconds")
         image = Image.frombytes("RGB", shot.layout.size, raw)
+        if shot.gauge:
+            image = with_words(image, shot.gauge.picture((frame - shot.before) / FRAMES_PER_SECOND))
     return with_words(image, shot.words())
 
 
