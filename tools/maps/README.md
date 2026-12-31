@@ -96,6 +96,7 @@ Optional:
 - `headings`, instead of `heading`: several that take turns, such as `[{ "text": "A HERD!", "from": 2.4, "to": 7.4 }]`.
 - `shift`: how far the middle of the picture is from the dot, right and down, as parts of the picture's width. `[0.2, 0.05]` puts the dot left of the middle and a little above it.
 - `names_from`: when the place names appear. Otherwise they are there from the start.
+- `strip`: `false` leaves out the elevation strip, with its mile and height.
 
 ### The tour so far
 

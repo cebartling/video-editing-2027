@@ -332,7 +332,7 @@ class Follow(Moving):
         ride, today, scale = self.ride, self.ride.today, self.scale
         image, place = self.view(*self.camera(seconds))
         mile = self.mile(seconds)
-        shown = self.panel_shown(seconds)
+        shown = self.panel_shown(seconds) if self.settings.get("strip", True) else 0
         named = ease((seconds - self.settings.get("names_from", -1)) / .5)
         cover = self.cover(seconds)
 

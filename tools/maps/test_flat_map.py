@@ -186,6 +186,17 @@ class FlatMapTest(unittest.TestCase):
         self.assertEqual((before, after), (0, 0))
         self.assertGreater(during, 3000)
 
+    def test_follow_can_leave_out_the_elevation_strip_and_its_words(self):
+        for base, width, band in ((FOLLOW, 480, (0, 210, 480, 270)), (TALL_FOLLOW, 270, (0, 320, 270, 380))):
+            with self.subTest(base.get("shape", "wide")):
+                with_strip = self.variant(base, width).frame(7)
+                plain = self.variant(base, width, strip=False)
+
+                for color in (drawing.ORANGE, drawing.WHITE):
+                    self.assertGreater(count(with_strip.crop(band), color), 20)
+                    self.assertEqual(count(plain.frame(7).crop(band), color), 0)
+                self.assertEqual([(word[0], word[-1]) for word in plain.heading_words(7)], [("THE RIM", 1)])
+
     def test_follow_plays_a_video_in_a_callout(self):
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=320x240:d=1:r=24", "-f", "lavfi",
                         "-i", "color=blue:s=320x240:d=2:r=24", "-filter_complex", "[0][1]concat=n=2",
