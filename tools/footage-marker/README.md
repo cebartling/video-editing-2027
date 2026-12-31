@@ -38,7 +38,7 @@ just marker::open /ride/work/footage
 | P | Play the selected part. For a crash, 3 seconds either side |
 | Option+Left, Option+Right | Move the start of the selected part by a frame |
 | Option+Shift+Left, Option+Shift+Right | Move its end |
-| Delete | Delete the selected mark |
+| Delete | Delete the selected mark. Click a mark first, including the small dot of a crash or near miss |
 | Escape | Forget the selection or an unfinished part |
 | Command+Z, Shift+Command+Z | Undo, redo |
 

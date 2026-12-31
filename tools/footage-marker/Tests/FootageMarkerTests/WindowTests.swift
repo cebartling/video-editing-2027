@@ -37,7 +37,7 @@ struct WindowTests {
 
     /// Distance from the bottom of the window to each lane of the timeline.
     private enum Height {
-        static let empty = 205.0, highlight = 178.0, quality = 145.0
+        static let empty = 205.0, spot = 206.0, highlight = 178.0, quality = 145.0
     }
 
     private func drag(from start: Double, to end: Double, at height: Double) {
@@ -126,5 +126,50 @@ struct WindowTests {
         press("\u{7F}", code: 51)
 
         #expect(model.currentMarks.isEmpty)
+    }
+
+    @Test func `clicking a near miss selects it, and the delete key deletes it`() {
+        addPart()
+        model.addSpot(.nearMiss)
+        model.clear()
+        settle()
+        drag(from: 399, to: 399, at: Height.spot)
+        #expect(model.selected?.rating == .nearMiss)
+        press("\u{7F}", code: 51)
+
+        #expect(model.currentMarks.map(\.rating) == [.good])
+    }
+
+    @Test func `the delete button deletes a near miss`() throws {
+        addPart()
+        model.addSpot(.nearMiss)
+        settle()
+        let field = try #require(window.contentView.flatMap(textField))
+        let row = field.convert(CGPoint(x: 0, y: field.bounds.midY), to: nil).y
+        drag(from: 985, to: 985, at: row)
+
+        #expect(model.currentMarks.map(\.rating) == [.good])
+    }
+
+    @Test func `the hint says that a mark can be deleted`() {
+        let player = FootagePlayer(model: model, folder: FileManager.default.temporaryDirectory)
+
+        #expect(MarkerView(player: player).hint.contains("Click a mark to change or delete it."))
+    }
+
+    @Test func `clicking a mark while typing a note gives the keys back to the marks`() throws {
+        addPart()
+        model.addSpot(.nearMiss)
+        settle()
+        drag(from: 300, to: 300, at: Height.quality)
+        let field = try #require(window.contentView.flatMap(textField))
+        let place = field.convert(CGPoint(x: field.bounds.midX, y: field.bounds.midY), to: nil)
+        drag(from: place.x - 16, to: place.x - 16, at: place.y)
+        press("n", code: 45)
+        drag(from: 399, to: 399, at: Height.spot)
+        #expect(model.selected?.rating == .nearMiss)
+        press("\u{7F}", code: 51)
+
+        #expect(model.currentMarks.map(\.rating) == [.good])
     }
 }

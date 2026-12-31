@@ -123,7 +123,8 @@ struct MarkerView: View {
                     .focused($focus, equals: .note)
                     .onSubmit { focus = .keys }
                     .onExitCommand { focus = .keys }
-                button("Delete this mark (Delete)", "trash") { mark(model.deleteSelected) }
+                Button("Delete", systemImage: "trash") { mark(model.deleteSelected) }
+                    .help("Delete this mark (Delete)")
             }
         } else {
             Text(hint).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
@@ -151,9 +152,10 @@ struct MarkerView: View {
         }
     }
 
-    private var hint: String {
+    var hint: String {
         guard let start = model.start else {
-            return "Press I where a part starts and O where it ends, then G, H or B. Click a mark to change it."
+            return "Press I where a part starts and O where it ends, then G, H or B. "
+                + "Click a mark to change or delete it."
         }
         guard let pending = model.pending else {
             return "The end is before the start. Move past \(model.recording.clock(atFrame: start)), then press O."
