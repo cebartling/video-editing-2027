@@ -5,6 +5,8 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 from PIL import Image
 
@@ -18,6 +20,13 @@ def frames_in(video):
     probe = ["ffprobe", "-v", "error", "-count_packets", "-select_streams", "v:0", "-show_entries",
              "stream=nb_read_packets", "-of", "csv=p=0", str(video)]
     return int(subprocess.run(probe, capture_output=True, text=True, check=True).stdout.strip(",\n"))
+
+
+def frame_times(video):
+    probe = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "frame=pts_time", "-of", "csv=p=0",
+             str(video)]
+    shown = subprocess.run(probe, capture_output=True, text=True, check=True).stdout.split()
+    return [float(time.strip(",")) for time in shown]
 
 
 def picture(video, frame=0, size=(1080, 1920)):
@@ -39,6 +48,21 @@ def main_color(pixel):
 
 def white_in(image, box):
     return sum(min(pixel) > 200 for pixel in image.crop(box).get_flattened_data())
+
+
+class PartsTest(unittest.TestCase):
+    def parts(self, befores):
+        return [(part.start, part.stop) for part in ride_video.parts([SimpleNamespace(before=b) for b in befores], 2)]
+
+    def test_a_part_starts_at_a_plain_cut(self):
+        self.assertEqual(self.parts([0, 0, 0, 0, 0, 0]), [(0, 2), (2, 4), (4, 6)])
+        self.assertEqual(self.parts([0, 6, 6, 0, 0, 6]), [(0, 3), (3, 6)])
+
+    def test_the_last_part_is_not_shorter_than_the_others(self):
+        self.assertEqual(self.parts([0, 0, 0, 0, 0]), [(0, 2), (2, 5)])
+
+    def test_dissolves_are_never_split(self):
+        self.assertEqual(self.parts([0, 6, 6, 6, 6]), [(0, 5)])
 
 
 class CutsTest(unittest.TestCase):
@@ -319,6 +343,24 @@ class WideTest(SourcesTest):
         self.assertEqual((main_color(before), main_color(after)), ("red", "green"))
         self.assertGreater(before[0], 200)
         self.assertLess(after[0], 20)
+
+    def test_joins_many_shots_a_few_at_a_time(self):
+        green = {"kind": "map", "source": "map-1920.mp4", "dissolve": False}
+        settings = self.wide({}, {}, green, green, music={"file": str(self.sources / "long.wav"), "beats": []})
+        with mock.patch.object(ride_video, "SHOTS_AT_ONCE", 2):
+            self.assertEqual(ride_video.make_video(settings, self.out), 96)
+
+        self.assertEqual(streams_in(self.out), ["hevc,1920,1080", "aac"])
+        times = frame_times(self.out)
+        self.assertEqual(len(times), 96)
+        for number, time in enumerate(times):
+            self.assertAlmostEqual(time, number * 1001 / 24000, delta=.001)
+        before, after, last = (self.wide_picture(frame).getpixel((200, 540)) for frame in (47, 48, 95))
+        self.assertEqual((main_color(before), main_color(after)), ("red", "green"))
+        self.assertGreater(before[0], 200)
+        self.assertLess(max(last), 30)
+        self.assertEqual({path.name for path in self.root.iterdir()},
+                         {"vertical.json", "vertical-segments", "out.mp4"})
 
     def test_any_shot_can_have_a_title_with_a_line_under_it(self):
         title = [{"text": "A RIDE", "size": 110, "top": 860, "left": 90},

@@ -18,6 +18,7 @@ uv run check.py wide.json final.mp4 preview.mp4                # look for faults
 - `video` and `cover` replace a file that is already there. Sources are only read.
 - Each finished shot is kept in a folder beside the settings, such as `vertical-segments/`. After a change, only the changed shots are made again. 4K shots have their own folder, such as `wide-segments-3840/`. The folder can be deleted and made again. Allow about 1.4 GB for each minute at 1080p, and four times as much in 4K.
 - Render 4K with nothing else running, after the preview is right.
+- Long videos are joined at least 12 shots at a time, because ffmpeg runs out of memory with every shot open. A part only ends at a plain cut, so a long run of dissolves is joined in one go.
 
 ## Settings
 

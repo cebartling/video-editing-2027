@@ -33,6 +33,7 @@ from pictures import WordsError, ease
 FRAME_RATE = "24000/1001"
 FRAMES_PER_SECOND = 24000 / 1001
 HANDLE = 6  # extra frames on each side of a cut, so a dissolve lasts twice this long
+SHOTS_AT_ONCE = 12  # ffmpeg keeps pictures of every shot it has open, and 78 shots in 4K took 119 GB
 SLOWED = .8  # drone and phone clips record about 30 frames a second; each frame is used once
 CLIPS, SLOW_CLIPS = ("gopro", "drone", "phone"), ("drone", "phone")
 KINDS = (*CLIPS, "photo", "card", "map")
@@ -369,35 +370,66 @@ def with_words(image, words, shown=1):
     return image.convert("RGB")
 
 
-def join(shots, segments, frames, song, out):
-    """Join the shots with dissolves centered on the cuts, add the song and fade both out."""
-    layout, end = shots[0].layout, frames[-1] / FRAMES_PER_SECOND
-    fade = f"t=out:st={max(end - layout.fade_out, 0):.3f}:d={layout.fade_out}"
-    clock = f"settb=1/24000,setpts=N*1001,fps={FRAME_RATE}"
-    graph = [f"[{number}:v]{clock},format=yuv422p10le[s{number}]" for number in range(len(segments))]
-    joined = "s0"
-    for number in range(1, len(segments)):
-        if shots[number].before:
-            how = (f"xfade=transition=fade:duration={2 * HANDLE / FRAMES_PER_SECOND:.6f}:"
-                   f"offset={(frames[number] - HANDLE) / FRAMES_PER_SECOND:.6f}")
-        else:
-            how = f"concat,{clock}"
-        graph.append(f"[{joined}][s{number}]{how}[x{number}]")
-        joined = f"x{number}"
-    fade_in = f"fade=t=in:d={layout.fade_in}," if layout.fade_in else ""
-    graph += [f"[{joined}]{fade_in}fade={fade},format={layout.pixels}[v]", f"[{len(segments)}:a]afade={fade}[a]"]
+def parts(shots, fewest):
+    """Split the shots into ranges of at least this many. A part starts at a plain cut, never in a dissolve."""
+    starts = [0]
+    for number in range(fewest, len(shots) - fewest + 1):
+        if number - starts[-1] >= fewest and not shots[number].before:
+            starts.append(number)
+    return [range(start, stop) for start, stop in zip(starts, [*starts[1:], len(shots)])]
 
+
+def join(shots, segments, frames, song, out):
+    """Join the shots a part at a time, then put the parts together as they are and add the song."""
+    layout, end = shots[0].layout, frames[-1] / FRAMES_PER_SECOND
     unfinished = out.with_name(f"{out.stem}.partial.mp4")
-    inputs = [part for path in [*segments, song] for part in ("-i", str(path))]
-    run_ffmpeg("joining", [
-        "ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(graph), "-map", "[v]", "-map", "[a]",
-        "-map_metadata", "-1", *layout.encoder, *BT709, "-c:a", "aac", "-b:a", "256k", "-ar", "48000",
-        "-t", f"{end:.6f}", "-movflags", "+faststart", str(unfinished)])
+    with tempfile.TemporaryDirectory(dir=out.parent, prefix=f"{out.stem}-parts-") as folder:
+        names = []
+        for part in parts(shots, SHOTS_AT_ONCE):
+            names.append(f"{len(names)}.mp4")
+            join_part(shots, segments, frames, part, Path(folder) / names[-1])
+        listed = Path(folder) / "parts.txt"
+        listed.write_text("".join(f"file {name}\n" for name in names))
+        run_ffmpeg("joining", [
+            "ffmpeg", "-v", "error", "-y", "-f", "concat", "-i", str(listed), "-i", str(song),
+            "-map", "0:v", "-map", "1:a", "-map_metadata", "-1", "-c:v", "copy", "-af", f"afade={fade_out(layout, end)}",
+            "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-t", f"{end:.6f}", "-movflags", "+faststart",
+            str(unfinished)])
     made = count_frames(unfinished)
     if made != frames[-1]:
         unfinished.unlink()
         raise VideoError(f"the joined video has {made} frames, not {frames[-1]}")
     unfinished.rename(out)
+
+
+def join_part(shots, segments, frames, part, out):
+    """Join some of the shots, with dissolves centered on the cuts. The first and last parts fade."""
+    layout, begin = shots[0].layout, frames[part.start]
+    clock = f"settb=1/24000,setpts=N*1001,fps={FRAME_RATE}"
+    graph = [f"[{number}:v]{clock},format=yuv422p10le[s{number}]" for number in range(len(part))]
+    joined = "s0"
+    for number, shot in enumerate(part[1:], 1):
+        if shots[shot].before:
+            how = (f"xfade=transition=fade:duration={2 * HANDLE / FRAMES_PER_SECOND:.6f}:"
+                   f"offset={(frames[shot] - begin - HANDLE) / FRAMES_PER_SECOND:.6f}")
+        else:
+            how = f"concat,{clock}"
+        graph.append(f"[{joined}][s{number}]{how}[x{number}]")
+        joined = f"x{number}"
+    length = frames[part.stop] - begin
+    looks = [f"format={layout.pixels}"]
+    if part.stop == len(shots):
+        looks.insert(0, f"fade={fade_out(layout, length / FRAMES_PER_SECOND)}")
+    if part.start == 0 and layout.fade_in:
+        looks.insert(0, f"fade=t=in:d={layout.fade_in}")
+    graph.append(f"[{joined}]{','.join(looks)}[v]")
+    inputs = [word for number in part for word in ("-i", str(segments[number]))]
+    run_ffmpeg("joining", ["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(graph), "-map", "[v]",
+                           "-map_metadata", "-1", *layout.encoder, *BT709, "-frames:v", str(length), str(out)])
+
+
+def fade_out(layout, end):
+    return f"t=out:st={max(end - layout.fade_out, 0):.3f}:d={layout.fade_out}"
 
 
 def make_cover(settings_path, out):
